@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { TachiConnect } from '@/components/TachiConnect';
 import {
   CATEGORIES,
@@ -33,12 +33,34 @@ const TABS: { k: Tab; label: string }[] = [
 const UPDATE_MS = 6000;
 const NEW_BOUNTY_MS = 30000;
 
+// The open question lives in the URL (/?q=<id>), so a refresh or a shared link reopens it.
+const URL_EVENT = 'parallax-url';
+function subscribeUrl(cb: () => void) {
+  window.addEventListener('popstate', cb);
+  window.addEventListener(URL_EVENT, cb);
+  return () => {
+    window.removeEventListener('popstate', cb);
+    window.removeEventListener(URL_EVENT, cb);
+  };
+}
+function readOpenId(): string | null {
+  return new URLSearchParams(window.location.search).get('q');
+}
+function setOpenId(id: string | null) {
+  if (id === readOpenId()) return;
+  const url = new URL(window.location.href);
+  if (id) url.searchParams.set('q', id);
+  else url.searchParams.delete('q');
+  window.history.pushState(null, '', `${url.pathname}${url.search}${url.hash}`);
+  window.dispatchEvent(new Event(URL_EVENT));
+}
+
 export function Market() {
   const [questions, setQuestions] = useState<Question[]>(QUESTIONS);
   const [cat, setCat] = useState<'All' | Category>('All');
   const [tab, setTab] = useState<Tab>('all');
   const [search, setSearch] = useState('');
-  const [openId, setOpenId] = useState<string | null>(null);
+  const openId = useSyncExternalStore(subscribeUrl, readOpenId, () => null);
   const [funding, setFunding] = useState(false);
   const [toast, setToast] = useState<Question | null>(null);
   const [fresh, setFresh] = useState<Set<string>>(new Set());
