@@ -7,8 +7,8 @@
   --foreground: #171717;
   --muted: #737373;
   --border: #e5e5e5;
-  --accent: #737373;      /* primary background */
-  --accent-fg: #fafafa;   /* primary foreground */
+  --accent: #00a86b;      /* primary background: Parallax emerald */
+  --accent-fg: #ffffff;   /* primary foreground */
   --hover: #f5f5f5;       /* secondary background */
   --yes: #171717;
   --no: #e7000b;

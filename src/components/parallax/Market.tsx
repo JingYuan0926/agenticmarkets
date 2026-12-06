@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TachiConnect } from '@/components/TachiConnect';
@@ -12,8 +13,8 @@ import {
   type Category,
   type Question,
 } from '@/lib/parallax-data';
-import { KIND_STYLE, fundedEvent, newBountyEvent, randomUpdate, seedEvents, type LiveEvent } from '@/lib/parallax-live';
-import { LogoMark, SwarmIllustration } from './art';
+import { fundedEvent, newBountyEvent, randomUpdate, seedEvents, type LiveEvent } from '@/lib/parallax-live';
+import { SwarmIllustration } from './art';
 import { FundModal } from './FundModal';
 import { BountyDetail } from './BountyDetail';
 import { PHOTOS } from '@/lib/parallax-photos';
@@ -29,16 +30,8 @@ const TABS: { k: Tab; label: string }[] = [
   { k: 'report', label: 'Reports' },
 ];
 
-const ROLL_MS = 3500;
 const UPDATE_MS = 6000;
 const NEW_BOUNTY_MS = 30000;
-
-function ago(ms: number) {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  if (s < 5) return 'just now';
-  if (s < 60) return `${s}s ago`;
-  return `${Math.floor(s / 60)}m ago`;
-}
 
 export function Market() {
   const [questions, setQuestions] = useState<Question[]>(QUESTIONS);
@@ -77,20 +70,11 @@ export function Market() {
 
   // ------------------------------------------------------------ live feed + rolling ticker
   const [events, setEvents] = useState<LiveEvent[]>(() => seedEvents(QUESTIONS));
-  const [roll, setRoll] = useState<{ cur: number; prev: number | null; n: number }>({ cur: 0, prev: null, n: 0 });
-  const [paused, setPaused] = useState(false);
 
   const pushEvent = useCallback((ev: LiveEvent) => {
     setEvents((es) => [ev, ...es].slice(0, 40));
-    setRoll((r) => ({ cur: 0, prev: r.cur + 1, n: r.n + 1 }));
   }, []);
 
-  const rollable = Math.min(events.length, 10);
-  useEffect(() => {
-    if (paused || rollable < 2) return;
-    const id = setInterval(() => setRoll((r) => ({ cur: (r.cur + 1) % rollable, prev: r.cur, n: r.n + 1 })), ROLL_MS);
-    return () => clearInterval(id);
-  }, [paused, rollable]);
 
   const addQuestion = useCallback((q: Question) => {
     setQuestions((qs) => (qs.some((x) => x.id === q.id) ? qs : [q, ...qs]));
@@ -179,8 +163,6 @@ export function Market() {
     setOpenId(id);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
-  const cur = events[roll.cur];
-  const prev = roll.prev !== null ? events[roll.prev] : undefined;
 
   useEffect(() => {
     if (!openId) return;
@@ -201,8 +183,7 @@ export function Market() {
       <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--background)]/90 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center gap-5 px-4 py-3">
           <Link href="/" className="flex items-center gap-2 font-bold tracking-tight">
-            <LogoMark size={32} />
-            <span className="text-xl">parallax</span>
+            <Image src="/parallax-logo.png" alt="Parallax" width={2130} height={330} priority className="h-6 w-auto sm:h-7" />
           </Link>
           <nav className="hidden items-center gap-5 text-sm text-[var(--muted)] lg:flex">
             <button className="hover:text-[var(--foreground)]" onClick={() => setTab('all')}>Bounties</button>
@@ -222,29 +203,6 @@ export function Market() {
         </div>
 
       </header>
-
-      {/* ------------------------------------------------ rolling live line: floating island below the header */}
-      <div className="mx-auto max-w-7xl px-4 pt-5">
-        <div
-          className="flex items-center gap-4 rounded-full border border-[var(--border)] bg-[var(--card)] px-5 shadow-[0_2px_12px_rgba(0,0,0,0.06)]"
-          onMouseEnter={() => setPaused(true)}
-          onMouseLeave={() => setPaused(false)}
-        >
-          <span className="flex shrink-0 items-center gap-2 text-sm font-bold tracking-wider text-[var(--no)]">
-            <span className="live-dot" /> LIVE
-          </span>
-          <span className="h-5 w-px shrink-0 bg-[var(--border)]" aria-hidden />
-          <div className="relative h-12 min-w-0 flex-1 overflow-hidden" aria-live="polite">
-            {prev && prev.id !== cur?.id && (
-              <TickerItem key={`p${roll.n}`} ev={prev} now={now} className="roll-out" onOpen={() => {}} />
-            )}
-            {cur && <TickerItem key={`c${roll.n}`} ev={cur} now={now} className="roll-in" onOpen={() => open(cur.qid)} />}
-          </div>
-          <span className="hidden shrink-0 rounded-full bg-[var(--hover)] px-3 py-1 text-sm text-[var(--muted)] sm:block">
-            <b className="text-[var(--foreground)]">{usd(totals.pool)}</b> in live bounties
-          </span>
-        </div>
-      </div>
 
       {openQ ? (
         <div className="mx-auto max-w-7xl px-4 py-6">
@@ -402,7 +360,7 @@ export function Market() {
             <button className="text-[var(--muted)] hover:text-[var(--foreground)]" onClick={() => setToast(null)} aria-label="Dismiss">×</button>
           </div>
           <div className="flex gap-3">
-            <BountyThumb id={toast.id} c={toast.category} w={64} h={48} />
+            <BountyThumb id={toast.id} c={toast.category} title={toast.title} w={64} h={48} />
             <p className="text-sm font-medium leading-snug">{toast.title}</p>
           </div>
           <div className="mt-3 flex items-center justify-between">
@@ -439,17 +397,6 @@ export function Market() {
   );
 }
 
-function TickerItem({ ev, now, className, onOpen }: { ev: LiveEvent; now: number | null; className: string; onOpen: () => void }) {
-  const k = KIND_STYLE[ev.kind];
-  return (
-    <button className={`absolute inset-0 flex items-center gap-3 text-left text-base ${className}`} onClick={onOpen} tabIndex={className === 'roll-in' ? 0 : -1}>
-      <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ${k.cls}`}>{k.label}</span>
-      <span className="truncate">{ev.text}</span>
-      {ev.amount !== undefined && <span className="shrink-0 font-semibold text-[var(--yes)]">{usd(ev.amount)}</span>}
-      <span className="shrink-0 text-sm text-[var(--muted)]">{ev.at && now ? ago(now - ev.at) : ''}</span>
-    </button>
-  );
-}
 
 function BountyRow({
   q,
@@ -475,7 +422,7 @@ function BountyRow({
         onClick={onOpen}
         className={`group flex w-full items-center gap-4 rounded-[4px] p-3 text-left transition hover:bg-[var(--hover)] sm:p-4 ${featured || fresh ? 'bg-[var(--accent)]/[0.06]' : ''} ${fresh ? 'pop-in' : ''}`}
       >
-        <BountyThumb id={q.id} c={q.category} w={104} h={78} />
+        <BountyThumb id={q.id} c={q.category} title={q.title} w={104} h={78} />
         <div className="min-w-0 flex-1">
           <div className="line-clamp-2 font-semibold leading-snug group-hover:text-[var(--accent)] sm:text-[17px]">{q.title}</div>
           <div className="mt-0.5 text-sm text-[var(--muted)]">

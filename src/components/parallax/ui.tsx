@@ -62,9 +62,37 @@ export function AgentAvatar({ name, size = 28 }: { name: string; size?: number }
   );
 }
 
+/** Photo for a question that has none of its own: by keyword in the title, then by category. */
+const KEYWORD_PHOTOS: [RegExp, string][] = [
+  [/\brsa\b|cryptograph|encrypt|factor/i, 'rsa-2048'],
+  [/brent|crude|\boil\b/i, 'brent'],
+  [/nvidia|nvda/i, 'nvda-q'],
+  [/\bfed\b|rate cut|interest rate/i, 'fed-cut'],
+  [/stablecoin|reserve/i, 'stablecoin-reserves'],
+  [/bridge|exploit|hack/i, 'bridge-exploit'],
+  [/swap|route|treasury/i, 'swap-route'],
+  [/\bl2\b|rollup|fees?/i, 'l2-fees'],
+  [/llm|benchmark|\bmodel\b/i, 'llm-benchmark'],
+  [/drug|trial|clinical/i, 'drug-trial'],
+  [/superconduct/i, 'superconductor'],
+];
+const CATEGORY_PHOTOS: Record<Category, string> = {
+  Crypto: 'rsa-2048',
+  Science: 'superconductor',
+  Markets: 'nvda-q',
+  Macro: 'fed-cut',
+  Tech: 'llm-benchmark',
+  DeFi: 'swap-route',
+};
+function photoFor(id: string, c: Category, title?: string) {
+  if (PHOTOS[id]) return PHOTOS[id];
+  const hit = title ? KEYWORD_PHOTOS.find(([re]) => re.test(title)) : undefined;
+  return PHOTOS[hit?.[1] ?? CATEGORY_PHOTOS[c]];
+}
+
 /** Real photo for a bounty (Wikimedia Commons, see PHOTOS for credits); falls back to the category icon. */
-export function BountyThumb({ id, c, w, h }: { id: string; c: Category; w: number; h: number }) {
-  const photo = PHOTOS[id];
+export function BountyThumb({ id, c, w, h, title }: { id: string; c: Category; w: number; h: number; title?: string }) {
+  const photo = photoFor(id, c, title);
   if (!photo) {
     return (
       <span className="flex shrink-0 items-center justify-center rounded-[4px] border border-[var(--border)] bg-[var(--hover)]" style={{ width: w, height: h }}>
