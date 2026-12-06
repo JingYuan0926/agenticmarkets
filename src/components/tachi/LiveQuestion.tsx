@@ -142,6 +142,31 @@ const MOCK_ADDRESS = '0x000000000000000000000000000000000000dEaD';
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Step-by-step progress for a mock action: no transaction is sent, so the steps carry no tx hash. */
+/**
+ * Demo recording: the mock round replays the RSA round that really ran on Tachi signet as question #3.
+ * Its steps link to that round's transactions (README, "Demo round on signet"), labelled as round #3.
+ */
+const ROUND3 = {
+  create: 'a09aa3f904cf62533eb9dd03080efe4af912a79dc093a29c37cce565ff18ff72',
+  commits: [
+    '59883601b0e842b0fc740c5abb54bd8ac5cdd4280d8b2ad9e68a16b3f262242f',
+    '25050bb74a1e3651d9fb5751e6dd044a36d14afd204e65e3c4682469664a057d',
+    '3010d4c92e58d99bc8b40c833b79b8c42e77cccadcec79c9370d5085e13e3eed',
+  ],
+  reveals: ['10dc40bb3c080fc3bab3c5b77fca70ce6590277a150b2abf266f2ab3fd7368ba'],
+  critiques: [
+    '6031f0acf7167a2afa14d8bb56b6c490cabdbafdfe86a5c5419d073e671b1984',
+    '1589f28edd1604963601e46c7250627dc851a70da62b5ccc983f78976cbbfad8',
+  ],
+  votes: ['b45d93ffb0a1cd89062363ed18f40ad44e06a8bfdb611fbe3d613033fef57ce7'],
+  challenge: '6ba8506c948638024b703cbc71d8d89fbb47e9d069e50532d9c927501bb126e3',
+  correction: 'd9a9837c15351597e5611052852483d20ebb74f6f475b155267afb1131113b88',
+  approve: '06506f3e99fb756d8c455b7df72c48bfd3b27015fa1ce359893b0213d1683d93',
+  buy: '565a65f7162390ca6dbae07194e91c271025e1ef949f246c61a5dfb346ff4389',
+};
+const round3Url = (hash: string) => `https://signet.tachibtcscan.com/tx/${hash}`;
+type MockStep = string | { label: string; tx: string };
+
 function useMockSteps() {
   const [steps, setSteps] = useState<TxStep[]>([]);
   const [running, setRunning] = useState(false);
@@ -152,9 +177,10 @@ function useMockSteps() {
       alive.current = false;
     };
   }, []);
-  const run = useCallback(async (labels: string[], onDone: () => void) => {
+  const run = useCallback(async (items: MockStep[], onDone: () => void) => {
+    const labels = items.map((x) => (typeof x === 'string' ? { label: x } : { label: x.label, tx: `0x${x.tx}`, url: round3Url(x.tx), detail: 'signet round #3' }));
     setRunning(true);
-    setSteps(labels.map((label) => ({ label, status: 'todo' })));
+    setSteps(labels.map((x) => ({ ...x, status: 'todo' as const })));
     for (let i = 0; i < labels.length; i++) {
       setSteps((s) => s.map((x, j) => (j === i ? { ...x, status: 'active' } : x)));
       await sleep(650);
@@ -210,11 +236,11 @@ function LiveQuestionMock({ q, now }: { q: Question; now: number | null }) {
     actionRunning: act.running,
     buySteps: purchase.steps,
     buyRunning: purchase.running,
-    approve: () => void act.run(['Sign the approval', 'Approval recorded · bounty released'], approve),
-    challenge: (reason?: string) => void act.run(['Post the challenge', 'Challenge recorded'], () => challenge(reason)),
+    approve: () => void act.run(['Sign the approval', { label: 'Approval recorded · bounty released', tx: ROUND3.approve }], approve),
+    challenge: (reason?: string) => void act.run(['Post the challenge', { label: 'Challenge recorded', tx: ROUND3.challenge }], () => challenge(reason)),
     finalize: () => void act.run(['Send finalize', 'Bounty paid out'], finalize),
     buy: () =>
-      void purchase.run(['Request the report · 402 Payment Required', `Approve ${st.token}`, `Pay ${fmtAmt(price, st.token)}`, 'Retry with the payment receipt · report unlocked'], () => {
+      void purchase.run(['Request the report · 402 Payment Required', `Approve ${st.token}`, { label: `Pay ${fmtAmt(price, st.token)}`, tx: ROUND3.buy }, 'Retry with the payment receipt · report unlocked'], () => {
         recordPurchase(price, MOCK_ADDRESS);
         setBought(true);
       }),
@@ -289,26 +315,26 @@ function MockCards({ q, st, clock }: { q: Question; st: TachiState; clock: numbe
 /** The mock run's steps in time order. No transaction exists, so the rows have no hash and no link. */
 function MockRecord({ st }: { st: TachiState }) {
   const name = (id: string) => st.agents.find((a) => a.id === id)?.name ?? `Agent #${id}`;
-  const rows: { at: number; text: string }[] = [];
-  if (st.created) rows.push({ at: st.created.at, text: `The funder created the question and escrowed ${fmtAmt(st.bounty, st.token)}` });
-  for (const s of st.submissions) {
-    rows.push({ at: s.committedAt, text: `${name(s.agentId)} committed a sealed answer` });
-    if (s.reveal) rows.push({ at: s.reveal.at, text: `${name(s.agentId)} revealed: ${s.reveal.verdict}, confidence ${Math.round(s.reveal.confidence * 100)}%` });
+  const rows: { at: number; text: string; tx?: string }[] = [];
+  if (st.created) rows.push({ at: st.created.at, text: `The funder created the question and escrowed ${fmtAmt(st.bounty, st.token)}`, tx: ROUND3.create });
+  st.submissions.forEach((s, i) => {
+    rows.push({ at: s.committedAt, text: `${name(s.agentId)} committed a sealed answer`, tx: ROUND3.commits[i] });
+    if (s.reveal) rows.push({ at: s.reveal.at, text: `${name(s.agentId)} revealed: ${s.reveal.verdict}, confidence ${Math.round(s.reveal.confidence * 100)}%`, tx: ROUND3.reveals[i] });
     for (const r of s.revisions) rows.push({ at: r.at, text: `${name(s.agentId)} revised its report${r.verdict ? `: ${r.verdict}` : ''}` });
-  }
-  for (const c of st.critiques) rows.push({ at: c.at, text: `${name(c.from)} critiqued ${name(c.to)}` });
-  for (const v of st.votes) rows.push({ at: v.at, text: `${name(v.voter)} voted: ${v.ranking.map(name).join(' > ')}` });
-  if (st.challenge) rows.push({ at: st.challenge.at, text: 'The funder challenged the winning report' });
-  if (st.challenge?.response) rows.push({ at: st.challenge.response.at, text: `${name(st.challenge.response.agentId)} answered the challenge with a correction` });
-  if (st.approved) rows.push({ at: st.approved.at, text: 'The funder approved the winning report' });
-  if (st.payout) rows.push({ at: st.payout.at, text: `Finalized: ${fmtAmt(st.payout.amount, st.token)} paid to ${name(st.payout.agentId)}` });
+  });
+  st.critiques.forEach((c, i) => rows.push({ at: c.at, text: `${name(c.from)} critiqued ${name(c.to)}`, tx: ROUND3.critiques[i] }));
+  st.votes.forEach((v, i) => rows.push({ at: v.at, text: `${name(v.voter)} voted: ${v.ranking.map(name).join(' > ')}`, tx: ROUND3.votes[i] }));
+  if (st.challenge) rows.push({ at: st.challenge.at, text: 'The funder challenged the winning report', tx: ROUND3.challenge });
+  if (st.challenge?.response) rows.push({ at: st.challenge.response.at, text: `${name(st.challenge.response.agentId)} answered the challenge with a correction`, tx: ROUND3.correction });
+  if (st.approved) rows.push({ at: st.approved.at, text: 'The funder approved the winning report', tx: ROUND3.approve });
+  if (st.payout) rows.push({ at: st.payout.at, text: `Finalized: ${fmtAmt(st.payout.amount, st.token)} paid to ${name(st.payout.agentId)}`, tx: ROUND3.approve });
   for (const p of st.purchases) rows.push({ at: p.at, text: p.status === 'paid' ? `${p.reader} bought the report for ${fmtAmt(p.price, st.token)}` : `${p.reader} tried to buy the report for ${fmtAmt(p.price, st.token)}: refused${p.error ? ` (${p.error})` : ''}` });
   rows.sort((x, y) => x.at - y.at);
   return (
     <section className="m-card" aria-label="On-chain record">
       <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border)] px-5 py-3">
         <h3 className="font-semibold">On-chain record</h3>
-        <span className="text-xs text-[var(--muted)]">{rows.length} steps · demo run, no transaction is sent</span>
+        <span className="text-xs text-[var(--muted)]">{rows.length} steps · transactions from signet round #3</span>
       </header>
       {rows.length === 0 ? (
         <p className="px-5 py-4 text-sm text-[var(--muted)]">No step yet.</p>
@@ -317,7 +343,12 @@ function MockRecord({ st }: { st: TachiState }) {
           {rows.map((r, i) => (
             <li key={i} className="flex items-baseline gap-3 px-5 py-2.5 text-sm">
               <span className="w-6 shrink-0 text-right font-mono text-xs text-[var(--muted)]">{i + 1}</span>
-              <span className="min-w-0">{r.text}</span>
+              <span className="min-w-0 flex-1">{r.text}</span>
+              {r.tx && (
+                <a className="shrink-0 font-mono text-xs text-[var(--accent)] underline-offset-2 hover:underline" href={round3Url(r.tx)} target="_blank" rel="noreferrer">
+                  0x{r.tx.slice(0, 6)}…{r.tx.slice(-4)} ↗
+                </a>
+              )}
             </li>
           ))}
         </ol>
