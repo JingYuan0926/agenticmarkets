@@ -5,6 +5,7 @@ import { useConnection } from 'wagmi';
 import { MODELS, STAGE_LABEL, currentReaderPrice, type Agent, type Question } from '@/lib/parallax-data';
 import type { LiveEvent } from '@/lib/parallax-live';
 import { TachiWorkflow } from '@/components/tachi/TachiWorkflow';
+import { LiveChip, LiveOverview } from '@/components/tachi/LiveOverview';
 import { StageChip, fmtLeft, usd } from './ui';
 
 // ---------------------------------------------------------------- deterministic demo history
@@ -259,11 +260,15 @@ export function BountyDetail({
                 <button key={x.id + dup} onClick={() => onOpen(x.id)} className={`flex items-center gap-3 border-r border-[var(--border)] px-6 py-4 text-[15px] hover:bg-[var(--hover)] ${x.id === q.id ? 'bg-[var(--hover)]' : ''}`}>
                   <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--hover)] text-xs text-[var(--muted)]">{symbolOf(x).slice(0, 2)}</span>
                   <b>{symbolOf(x)}</b>
-                  <span className="text-[var(--muted)]">{usd(x.bounty)}</span>
+                  <span className="text-[var(--muted)]">{x.live ? `${x.bounty.toLocaleString('en-US')} pUSD` : usd(x.bounty)}</span>
+                  {x.live ? (
+                    <span className="text-[#16a34a]">● live</span>
+                  ) : (
                   <span className={d < 0 ? 'text-[var(--no)]' : 'text-[var(--muted)]'}>
                     {d < 0 ? '▼' : '▲'}
                     {m === 'supports' ? `${Math.abs(d)}%` : `${Math.abs(d)} ag`}
                   </span>
+                  )}
                 </button>
               ))}
             </div>
@@ -276,12 +281,14 @@ export function BountyDetail({
         <span className="text-[var(--border)]">/</span>
         <span className="text-[var(--muted)]">{q.category}</span>
         <StageChip s={q.stage} />
+        {q.live ? <LiveChip network={q.live.network} /> : <span className="rounded-full border border-[var(--border)] px-2.5 py-0.5 text-[11px] text-[var(--muted)]">Sample data</span>}
       </div>
 
       <TachiWorkflow
+        key={q.id}
         q={q}
         now={now}
-        overview={
+        overview={q.live ? <LiveOverview q={q} left={left} /> : (
       <div className="grid gap-6 lg:grid-cols-2">
         {/* ============================================== left */}
         <div className="flex flex-col gap-6">
@@ -422,7 +429,7 @@ export function BountyDetail({
           </Card>
         </div>
       </div>
-        }
+        )}
       />
     </div>
   );

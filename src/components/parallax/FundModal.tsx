@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
 import { useConnection } from 'wagmi';
 import { CATEGORIES, type Category, type Question } from '@/lib/parallax-data';
@@ -86,7 +87,10 @@ export function FundModal({ onClose, onCreate }: { onClose: () => void; onCreate
           <button className="btn btn-primary py-2.5" disabled={!valid} onClick={create}>
             Post {b > 0 ? usd(b) : ''} bounty
           </button>
-          <p className="text-center text-[11px] text-[var(--muted)]">Demo: posting doesn’t move funds yet.</p>
+          <p className="text-center text-[11px] text-[var(--muted)]">
+            This form adds a sample row and moves no funds. To escrow a real pUSD bounty on Tachi signet, use the{' '}
+            <Link className="underline" href="/parallax/new">on-chain question form →</Link>
+          </p>
         </div>
       </div>
     </div>

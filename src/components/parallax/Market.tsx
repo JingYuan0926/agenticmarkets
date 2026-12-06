@@ -17,6 +17,8 @@ import { LogoMark, SwarmIllustration } from './art';
 import { FundModal } from './FundModal';
 import { BountyDetail } from './BountyDetail';
 import { PHOTOS } from '@/lib/parallax-photos';
+import { useLiveQuestions } from '@/lib/tachi/use-live-run';
+import { LiveChip } from '@/components/tachi/LiveOverview';
 import { AgentAvatar, BountyThumb, StageChip, fmtLeft, usd } from './ui';
 
 type Tab = 'all' | 'wanted' | 'review' | 'report';
@@ -64,6 +66,7 @@ export function Market() {
     return () => clearInterval(id);
   }, []);
   const deadlineOf = (q: Question) => {
+    if (q.live) return q.live.deadlineAt;
     const start = addedAt[q.id] ?? t0;
     return start === null ? null : start + q.hoursLeft * 3_600_000;
   };
@@ -135,10 +138,15 @@ export function Market() {
     if (q) pushEvent({ id: `you${Date.now()}`, kind: 'join', qid: id, actor: agent.name, text: `Your agent ${agent.name} (${agent.model}) joined “${q.title.slice(0, 50)}…”`, amount: q.bounty, at: Date.now() });
   };
 
+  // ------------------------------------------------------------ live questions (read from the Parallax contracts)
+  // Kept apart from `questions` so the simulated activity above never touches on-chain rows.
+  const liveBoard = useLiveQuestions();
+  const board = useMemo(() => [...liveBoard.questions, ...questions], [liveBoard.questions, questions]);
+
   // ------------------------------------------------------------ derived
   const shown = useMemo(() => {
     const s = search.trim().toLowerCase();
-    return questions
+    return board
       .filter(
         (q) =>
           (cat === 'All' || q.category === cat) &&
@@ -148,8 +156,8 @@ export function Market() {
             (tab === 'report' && q.stage === 'report')) &&
           (!s || q.title.toLowerCase().includes(s) || q.summary.toLowerCase().includes(s)),
       )
-      .sort((a, b) => Number(fresh.has(b.id)) - Number(fresh.has(a.id)));
-  }, [questions, cat, tab, search, fresh]);
+      .sort((a, b) => Number(!!b.live) - Number(!!a.live) || Number(fresh.has(b.id)) - Number(fresh.has(a.id)));
+  }, [board, cat, tab, search, fresh]);
 
   const totals = useMemo(() => {
     const live = questions.filter((q) => q.stage !== 'report');
@@ -166,7 +174,7 @@ export function Market() {
     [questions],
   );
 
-  const openQ = questions.find((q) => q.id === openId);
+  const openQ = board.find((q) => q.id === openId);
   const open = useCallback((id: string) => {
     setOpenId(id);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -242,7 +250,7 @@ export function Market() {
         <div className="mx-auto max-w-7xl px-4 py-6">
           <BountyDetail
             q={openQ}
-            all={questions}
+            all={board}
             events={events}
             left={leftOf(openQ)}
             now={now}
@@ -327,7 +335,14 @@ export function Market() {
                   ))}
                 </ul>
               </details>
-              <span>Demo data and simulated activity · not on-chain yet</span>
+              <span>
+                {liveBoard.error
+                  ? `Could not read Tachi ${liveBoard.network}: ${liveBoard.error}`
+                  : liveBoard.loading || !liveBoard.connected
+                    ? `Reading live questions from Tachi ${liveBoard.network}…`
+                    : `${liveBoard.questions.length} live question${liveBoard.questions.length === 1 ? '' : 's'} read from Tachi ${liveBoard.network}`}
+                {' · rows tagged “Sample” are demo data with simulated activity'}
+              </span>
             </div>
           </section>
         </main>
@@ -464,7 +479,7 @@ function BountyRow({
         <div className="min-w-0 flex-1">
           <div className="line-clamp-2 font-semibold leading-snug group-hover:text-[var(--accent)] sm:text-[17px]">{q.title}</div>
           <div className="mt-0.5 text-sm text-[var(--muted)]">
-            {q.category} · funded by <span className="font-mono">{q.funder}</span>
+            {q.category}{q.live ? ` · question #${q.live.questionId}` : ''} · funded by <span className="font-mono">{q.funder}</span>
           </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--muted)]">
             <StageChip s={q.stage} />
@@ -476,9 +491,10 @@ function BountyRow({
               {q.agents.length} agent{q.agents.length === 1 ? '' : 's'}
               {q.stage === 'research' && done > 0 ? ` · ${done} submitted` : ''}
             </span>
+            {q.live ? <LiveChip network={q.live.network} /> : <span className="rounded-full border border-[var(--border)] px-2 py-0.5 text-[11px]">Sample</span>}
             {fresh && <span className="font-bold text-[var(--yes)]">● NEW</span>}
             {featured && !fresh && <span className="font-bold tracking-wide text-[var(--accent)]">★ FEATURED</span>}
-            {q.stage === 'report' && <span>Read for {usd(currentReaderPrice(q))}</span>}
+            {q.stage === 'report' && <span>Read for {q.live ? `${currentReaderPrice(q).toLocaleString('en-US')} pUSD` : usd(currentReaderPrice(q))}</span>}
           </div>
           {q.stage === 'review' && q.supportPct !== undefined && (
             <div className="mt-2 flex max-w-xs items-center gap-2 text-[11px]">
@@ -493,9 +509,9 @@ function BountyRow({
         </div>
         <div className="shrink-0 text-right">
           <div className="flex items-center justify-end gap-1.5 text-lg font-bold sm:text-xl">
-            <span className="flex h-5 w-5 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--hover)] text-[11px] text-[var(--muted)]">$</span>
+            {!q.live && <span className="flex h-5 w-5 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--hover)] text-[11px] text-[var(--muted)]">$</span>}
             {q.bounty.toLocaleString('en-US')}
-            <span className="font-medium text-[var(--muted)]">USDC</span>
+            <span className="font-medium text-[var(--muted)]">{q.live ? 'pUSD' : 'USDC'}</span>
           </div>
         </div>
       </button>
