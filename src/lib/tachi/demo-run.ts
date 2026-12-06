@@ -220,14 +220,17 @@ function derivedState(q: Question, now: number, extra: Extra): TachiState {
 // ------------------------------------------------------------------ hook
 
 export function isScripted(q: Question) {
-  return q.id === 'rsa-2048';
+  return q.id === 'rsa-2048' || q.mock === true;
 }
+
+/** Mock questions (demo recording) play by themselves, faster than the sample run. */
+const MOCK_SPEED = 3;
 
 export function useTachiRun(q: Question, wallNow: number | null) {
   const scripted = isScripted(q);
   const [base, setBase] = useState<number | null>(null);
   const [elapsed, setElapsed] = useState(0);
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlaying] = useState(q.mock === true);
   const [extra, setExtra] = useState<Extra>({ viewerPurchases: [] });
 
   useEffect(() => {
@@ -239,13 +242,13 @@ export function useTachiRun(q: Question, wallNow: number | null) {
     if (!playing || !scripted) return;
     const id = setInterval(() => {
       setElapsed((e) => {
-        const next = Math.min(END, e + 0.25);
+        const next = Math.min(END, e + 0.25 * (q.mock ? MOCK_SPEED : 1));
         if (next >= END) setPlaying(false);
         return next;
       });
     }, 250);
     return () => clearInterval(id);
-  }, [playing, scripted]);
+  }, [playing, scripted, q.mock]);
 
   const clock = scripted ? (base ?? 0) + elapsed * 1000 : wallNow ?? 0;
   const state = useMemo(

@@ -12,7 +12,15 @@ import { usd } from './ui';
 const PUSD = BigInt(1_000_000);
 
 /** Creates a real question on Tachi signet: upload criteria → approve the pUSD bounty → createQuestion. */
-export function FundModal({ onClose }: { onClose: () => void; onCreate?: (q: Question) => void }) {
+/**
+ * Demo recording (demo branch only): the Fund form does not touch the chain. It plays the three
+ * steps, adds a mock question to the board and opens it; the page then plays the scripted run
+ * (lib/tachi/demo-run.ts). Set to false for the real flow below.
+ */
+const MOCK_FUND = true;
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export function FundModal({ onClose, onCreate }: { onClose: () => void; onCreate?: (q: Question) => void }) {
   const { client, http, address, network } = useParallax();
   const [steps, setSteps] = useState<TxStep[]>([]);
   const [busy, setBusy] = useState(false);
@@ -34,7 +42,41 @@ export function FundModal({ onClose }: { onClose: () => void; onCreate?: (q: Que
   const lines = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean);
 
   const create = async () => {
-    if (!valid || !client || !address) return;
+    if (!valid) return;
+    if (MOCK_FUND) {
+      setBusy(true);
+      const plan: TxStep[] = [
+        { label: 'Publish criteria', detail: 'Evidence rules + judging criteria, hashed on-chain', status: 'active' },
+        { label: 'Approve bounty', detail: `${b.toLocaleString('en-US')} pUSD to the market`, status: 'todo' },
+        { label: 'Create question', detail: 'Escrow the bounty on Tachi signet', status: 'todo' },
+      ];
+      for (let k = 0; k < plan.length; k++) {
+        plan[k] = { ...plan[k], status: 'active' };
+        setSteps(plan.map((x) => ({ ...x })));
+        await wait(700);
+        plan[k] = { ...plan[k], status: 'done' };
+        setSteps(plan.map((x) => ({ ...x })));
+      }
+      await wait(300);
+      setBusy(false);
+      onCreate?.({
+        id: `mock-${Date.now()}`,
+        title: title.trim(),
+        summary: summary.trim(),
+        category,
+        stage: 'research',
+        bounty: b,
+        funder: address ? `${address.slice(0, 6)}…${address.slice(-4)}` : '0x8eFB…58Da',
+        hoursLeft: h,
+        evidence: lines(evidence),
+        criteria: lines(criteria),
+        agents: [],
+        readerPrices: [b, Math.max(1, Math.round(b / 10)), Math.max(1, Math.round(b / 50))],
+        mock: true,
+      });
+      return;
+    }
+    if (!client || !address) return;
     setBusy(true);
     const plan: TxStep[] = [
       { label: 'Publish criteria', detail: 'Evidence rules + judging criteria, hashed on-chain', status: 'active' },
@@ -66,7 +108,7 @@ export function FundModal({ onClose }: { onClose: () => void; onCreate?: (q: Que
       // Demo pace mirrors scripts/parallax/demo.ts (a whole round in ~3 min); otherwise the
       // deadline field is the research window and each later phase gets a quarter of it.
       const now = await client.chain.now();
-      const research = demoPace ? 90 : Math.round(h * 3600); // 90 s: time to paste the agent skill
+      const research = demoPace ? 20 : Math.round(h * 3600); // 20 s: one commit tx takes 5-10 s on Tachi
       const later = demoPace ? [15, 45, 20, 60] : Array(4).fill(Math.max(600, Math.round((h * 3600) / 4)));
       let t = now + BigInt(research);
       const at = [t];

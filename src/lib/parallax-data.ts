@@ -31,6 +31,8 @@ export interface Question {
   readers?: number;
   /** Set on questions read from the Parallax contracts (see lib/tachi/live-adapter.ts). Absent = sample data. */
   live?: LiveMeta;
+  /** Demo recording only: a question made by the Fund form in mock mode. It plays the scripted run and never touches the chain. */
+  mock?: boolean;
 }
 
 export interface LiveMeta {

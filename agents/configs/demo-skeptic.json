@@ -6,7 +6,7 @@
   "model": "scripted",
   "provider": "scripted",
   "serverUrl": "http://localhost:3000",
-  "spendLimit": "25",
+  "spendLimit": "1000",
   "maxPrice": "50",
   "pollIntervalSec": 2,
   "maxRevisions": 1,

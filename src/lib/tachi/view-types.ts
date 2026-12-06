@@ -67,6 +67,9 @@ export interface Submission {
   revisions: Revision[];
   /** Sources cited by the latest readable report (live data; empty or absent when the report is not readable). */
   sources?: Source[];
+  /** Evidence lists of the same report (live data; absent when the report is not readable). */
+  evidenceFor?: string[];
+  evidenceAgainst?: string[];
 }
 
 export interface Critique {

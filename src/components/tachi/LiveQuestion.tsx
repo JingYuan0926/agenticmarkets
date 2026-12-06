@@ -1,128 +1,393 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Question } from '@/lib/parallax-data';
+import { useTachiRun } from '@/lib/tachi/demo-run';
 import { useLiveRun, type LiveBindings } from '@/lib/tachi/use-live-run';
 import { funderNetCost, priceAt, stepPrice, type TachiState } from '@/lib/tachi/view-types';
 import { ActionPanel, type ViewerActions } from './ActionPanel';
 import { AgentDiscussion } from './AgentDiscussion';
-import { EvidenceGraph } from './EvidenceGraph';
+import { AgentGraph3D } from './AgentGraph3D';
 import { LiveAgentsCard, LiveSummaryCard } from './LiveOverview';
 import { OnChainRecord } from './OnChainRecord';
-import { ReportView, ScheduleChart } from './ReportView';
-import { fmtAmt, fmtClock } from './bits';
-import { TxSteps } from './TxSteps';
+import { ReportDocument } from './ReportDocument';
+import { ScheduleChart } from './ReportView';
+import { AgentChip, fmtAmt, fmtClock } from './bits';
+import { TxSteps, type TxStep } from './TxSteps';
 import { agentSkillFor } from '@/lib/parallax/agent-skill';
 
 // Demo recording only: question #2 on signet is shown as the "complete report" example, so its
-// report is always open (no Buy button). Every other live question starts locked.
+// report is always open (no Buy button). Every other finalized question starts locked.
 const ALWAYS_OPEN = new Set(['signet:2']);
 
+type Tab = 'overview' | 'swarm' | 'record';
+const TABS: { k: Tab; label: string }[] = [
+  { k: 'overview', label: 'Overview' },
+  { k: 'swarm', label: 'Swarm run' },
+  { k: 'record', label: 'On-chain record' },
+];
+
 /**
- * One scrolling page for a question read from the chain: overview, agent discussion, evidence graph,
- * the report behind its price, funder actions while the round runs, and the on-chain record.
+ * A question on the designed board, in three tabs (Overview, Swarm run, On-chain record).
+ * One exception: a finalized question whose report is still locked shows only the overview cards
+ * and the report's buy panel; the tabs appear after "Buy report".
+ *
+ * Two feeds give the same body its data: `LiveQuestionChain` reads the contracts, and
+ * `LiveQuestionMock` plays the scripted run for `q.mock` questions and never calls the chain.
  */
 export function LiveQuestion({ q, now, left }: { q: Question; now: number | null; left: number | null }) {
+  return q.mock && !q.live ? <LiveQuestionMock q={q} now={now} /> : <LiveQuestionChain q={q} now={now} left={left} />;
+}
+
+function LiveQuestionChain({ q, now, left }: { q: Question; now: number | null; left: number | null }) {
   const run = useLiveRun(q, now);
   const { live, state: st } = run;
   const alwaysOpen = q.live ? ALWAYS_OPEN.has(`${q.live.network}:${q.live.questionId}`) : false;
+  const cards = (
+    <div className="grid gap-6 lg:grid-cols-2">
+      <LiveSummaryCard q={q} left={left} />
+      <LiveAgentsCard q={q} />
+    </div>
+  );
 
-  return (
-    <div className="flex min-w-0 flex-col gap-6">
-      <div className="grid gap-6 lg:grid-cols-2">
-        <LiveSummaryCard q={q} left={left} />
-        <LiveAgentsCard q={q} />
-      </div>
-
-      {!st ? (
+  if (!st) {
+    return (
+      <div className="flex min-w-0 flex-col gap-6">
+        {cards}
         <p className="m-card px-5 py-6 text-sm text-[var(--muted)]">
           {live.error ? `Could not read question #${live.questionId} from the chain: ${live.error}` : `Reading question #${live.questionId} from Tachi ${live.network}…`}
         </p>
-      ) : (
-        <LiveBody st={st} clock={run.clock} live={live} actions={run.actions} title={q.title} alwaysOpen={alwaysOpen} />
-      )}
+      </div>
+    );
+  }
+
+  return (
+    <QuestionBody
+      st={st}
+      clock={run.clock}
+      live={live}
+      actions={run.actions}
+      title={q.title}
+      alwaysOpen={alwaysOpen}
+      cards={cards}
+      record={<OnChainRecord st={st} live={live} />}
+    />
+  );
+}
+
+// ── mock feed (demo recording) ───────────────────────────────────────────────
+
+const MOCK_ADDRESS = '0x000000000000000000000000000000000000dEaD';
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Step-by-step progress for a mock action: no transaction is sent, so the steps carry no tx hash. */
+function useMockSteps() {
+  const [steps, setSteps] = useState<TxStep[]>([]);
+  const [running, setRunning] = useState(false);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  const run = useCallback(async (labels: string[], onDone: () => void) => {
+    setRunning(true);
+    setSteps(labels.map((label) => ({ label, status: 'todo' })));
+    for (let i = 0; i < labels.length; i++) {
+      setSteps((s) => s.map((x, j) => (j === i ? { ...x, status: 'active' } : x)));
+      await sleep(650);
+      if (!alive.current) return;
+      setSteps((s) => s.map((x, j) => (j === i ? { ...x, status: 'done' } : x)));
+    }
+    setRunning(false);
+    onDone();
+  }, []);
+  return { steps, running, run };
+}
+
+/** The mock state without transaction hashes, so no component renders a hash or an explorer link. */
+function withoutTx(st: TachiState): TachiState {
+  return {
+    ...st,
+    created: st.created && { ...st.created, tx: '' },
+    submissions: st.submissions.map((s) => ({
+      ...s,
+      commitTx: '',
+      reveal: s.reveal && { ...s.reveal, tx: '' },
+      revisions: s.revisions.map((r) => ({ ...r, tx: '' })),
+    })),
+    critiques: st.critiques.map((c) => ({ ...c, tx: '' })),
+    votes: st.votes.map((v) => ({ ...v, tx: '' })),
+    approved: st.approved && { ...st.approved, tx: '' },
+    challenge: st.challenge && { ...st.challenge, tx: '', response: st.challenge.response && { ...st.challenge.response, tx: '' } },
+    payout: st.payout && { ...st.payout, tx: '' },
+    purchases: st.purchases.map((p) => ({ ...p, tx: '' })),
+  };
+}
+
+function LiveQuestionMock({ q, now }: { q: Question; now: number | null }) {
+  const run = useTachiRun(q, now);
+  const st = useMemo(() => withoutTx(run.state), [run.state]);
+  const act = useMockSteps();
+  const purchase = useMockSteps();
+  const [bought, setBought] = useState(false);
+  const { approve, challenge, finalize, recordPurchase } = run.actions;
+  const price = st.schedule ? priceAt(st.schedule, run.clock).price : 0;
+
+  // The viewer of a mock question is its funder. The bindings have the shape of the chain feed's,
+  // so the body renders the same panels; every action plays fake steps and then moves the scripted run.
+  const live: LiveBindings = {
+    network: 'local', // no explorer exists for it, so nothing links out
+    questionId: st.questionId,
+    address: MOCK_ADDRESS,
+    canSign: true,
+    role: 'funder',
+    hasAccess: bought,
+    finalizeDue: st.phase === 'Signoff' && Boolean(st.approved) && !st.payout,
+    actionSteps: act.steps,
+    actionRunning: act.running,
+    buySteps: purchase.steps,
+    buyRunning: purchase.running,
+    approve: () => void act.run(['Sign the approval', 'Approval recorded · bounty released'], approve),
+    challenge: () => void act.run(['Post the challenge', 'Challenge recorded'], challenge),
+    finalize: () => void act.run(['Send finalize', 'Bounty paid out'], finalize),
+    buy: () =>
+      void purchase.run(['Request the report · 402 Payment Required', `Approve ${st.token}`, `Pay ${fmtAmt(price, st.token)}`, 'Retry with the payment receipt · report unlocked'], () => {
+        recordPurchase(price, MOCK_ADDRESS);
+        setBought(true);
+      }),
+    reportNote: null,
+    error: null,
+    events: [],
+    registrations: new Map(),
+    refused: [],
+    eventsError: null,
+  };
+
+  return (
+    <QuestionBody
+      st={st}
+      clock={run.clock}
+      live={live}
+      actions={run.actions}
+      title={q.title}
+      alwaysOpen={false}
+      offline
+      cards={<MockCards q={q} st={st} clock={run.clock} />}
+      record={<MockRecord st={st} />}
+    />
+  );
+}
+
+/** Overview cards for a mock question: the same facts as the chain cards, without contract or explorer links. */
+function MockCards({ q, st, clock }: { q: Question; st: TachiState; clock: number }) {
+  const revealed = st.submissions.filter((s) => s.reveal).length;
+  const facts: [string, string][] = [
+    ['Bounty', fmtAmt(st.bounty, st.token)],
+    ['Phase', st.phase],
+    [st.phaseEndsAt ? 'Phase ends in' : 'Status', st.phaseEndsAt ? fmtClock(st.phaseEndsAt - clock) : 'Closed'],
+    ['Agents', `${st.submissions.length} committed · ${revealed} revealed`],
+  ];
+  return (
+    <div className="grid gap-6 lg:grid-cols-2">
+      <section className="m-card">
+        <div className="p-6 sm:p-8">
+          <div className="mb-3 text-xs text-[var(--muted)]">question #{st.questionId}</div>
+          <h2 className="text-xl font-semibold leading-snug">{q.title}</h2>
+          <p className="mt-3 text-sm text-[var(--muted)]">Funded by <span className="font-mono">{q.funder}</span> (you)</p>
+        </div>
+        <div className="grid grid-cols-2 border-t border-[var(--border)] text-center sm:grid-cols-4">
+          {facts.map(([k, v], i) => (
+            <div key={k} className={`px-2 py-5 ${i ? 'border-l border-[var(--border)]' : ''}`}>
+              <div className="text-xs text-[var(--muted)]">{k}</div>
+              <div className="mt-1 font-semibold">{v}</div>
+            </div>
+          ))}
+        </div>
+      </section>
+      <section className="m-card p-6">
+        <h3 className="font-semibold">Agents</h3>
+        {st.agents.length === 0 && <p className="mt-3 text-sm text-[var(--muted)]">No agent has committed yet.</p>}
+        <ul className="mt-3 flex flex-col divide-y divide-[var(--border)]">
+          {st.agents.map((a) => {
+            const sub = st.submissions.find((s) => s.agentId === a.id);
+            return (
+              <li key={a.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                <AgentChip a={a} size={26} />
+                <span className="shrink-0 text-xs text-[var(--muted)]">{sub?.reveal ? 'revealed' : sub ? 'committed' : 'joined'}</span>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
     </div>
   );
 }
 
-function LiveBody({ st, clock, live, actions, title, alwaysOpen }: { st: TachiState; clock: number; live: LiveBindings; actions: ViewerActions; title: string; alwaysOpen: boolean }) {
-  const funderTurn = live.role === 'funder' && (st.phase === 'Signoff' || st.phase === 'Challenged') && !st.payout;
-  const showActions = funderTurn || live.finalizeDue || live.actionSteps.length > 0;
-
+/** The mock run's steps in time order. No transaction exists, so the rows have no hash and no link. */
+function MockRecord({ st }: { st: TachiState }) {
+  const name = (id: string) => st.agents.find((a) => a.id === id)?.name ?? `Agent #${id}`;
+  const rows: { at: number; text: string }[] = [];
+  if (st.created) rows.push({ at: st.created.at, text: `The funder created the question and escrowed ${fmtAmt(st.bounty, st.token)}` });
+  for (const s of st.submissions) {
+    rows.push({ at: s.committedAt, text: `${name(s.agentId)} committed a sealed answer` });
+    if (s.reveal) rows.push({ at: s.reveal.at, text: `${name(s.agentId)} revealed: ${s.reveal.verdict}, confidence ${Math.round(s.reveal.confidence * 100)}%` });
+    for (const r of s.revisions) rows.push({ at: r.at, text: `${name(s.agentId)} revised its report${r.verdict ? `: ${r.verdict}` : ''}` });
+  }
+  for (const c of st.critiques) rows.push({ at: c.at, text: `${name(c.from)} critiqued ${name(c.to)}` });
+  for (const v of st.votes) rows.push({ at: v.at, text: `${name(v.voter)} voted: ${v.ranking.map(name).join(' > ')}` });
+  if (st.challenge) rows.push({ at: st.challenge.at, text: 'The funder challenged the winning report' });
+  if (st.challenge?.response) rows.push({ at: st.challenge.response.at, text: `${name(st.challenge.response.agentId)} answered the challenge with a correction` });
+  if (st.approved) rows.push({ at: st.approved.at, text: 'The funder approved the winning report' });
+  if (st.payout) rows.push({ at: st.payout.at, text: `Finalized: ${fmtAmt(st.payout.amount, st.token)} paid to ${name(st.payout.agentId)}` });
+  for (const p of st.purchases) rows.push({ at: p.at, text: p.status === 'paid' ? `${p.reader} bought the report for ${fmtAmt(p.price, st.token)}` : `${p.reader} tried to buy the report for ${fmtAmt(p.price, st.token)}: refused${p.error ? ` (${p.error})` : ''}` });
+  rows.sort((x, y) => x.at - y.at);
   return (
-    <>
-      {live.error && <p className="text-[11px] text-[#c2000a]">Last refresh failed: {live.error}</p>}
-
-      <SendAgent questionId={live.questionId} title={title} />
-
-      <div className={showActions ? 'grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start' : ''}>
-        <AgentDiscussion st={st} clock={clock} hasAccess={live.hasAccess} viewerIsFunder={live.role === 'funder'} />
-        {showActions && (
-          <ActionPanel st={st} clock={clock} role={live.role} onRole={() => {}} hasAccess={live.hasAccess} address={live.address} actions={actions} live={live} />
-        )}
-      </div>
-
-      <EvidenceGraph st={st} questionTitle={title} />
-
-      <ReportSection st={st} clock={clock} live={live} alwaysOpen={alwaysOpen} />
-
-      <OnChainRecord st={st} live={live} collapseAfter={6} />
-    </>
+    <section className="m-card" aria-label="On-chain record">
+      <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border)] px-5 py-3">
+        <h3 className="font-semibold">On-chain record</h3>
+        <span className="text-xs text-[var(--muted)]">{rows.length} steps · demo run, no transaction is sent</span>
+      </header>
+      {rows.length === 0 ? (
+        <p className="px-5 py-4 text-sm text-[var(--muted)]">No step yet.</p>
+      ) : (
+        <ol className="divide-y divide-[var(--border)]">
+          {rows.map((r, i) => (
+            <li key={i} className="flex items-baseline gap-3 px-5 py-2.5 text-sm">
+              <span className="w-6 shrink-0 text-right font-mono text-xs text-[var(--muted)]">{i + 1}</span>
+              <span className="min-w-0">{r.text}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
   );
 }
 
-/**
- * The report stays hidden until "Buy report" is clicked. A wallet that can already read it
- * (funder, revealed agent or earlier buyer) just opens it; any other wallet runs the real x402
- * purchase. The open state is component state only: a reload locks the report again.
- */
-function ReportSection({ st, clock, live, alwaysOpen }: { st: TachiState; clock: number; live: LiveBindings; alwaysOpen: boolean }) {
-  const [opened, setOpened] = useState<'access' | 'bought' | null>(null);
-  const revealed = alwaysOpen || (opened !== null && live.hasAccess);
+// ── shared body ──────────────────────────────────────────────────────────────
 
-  if (revealed) {
+interface BodyProps {
+  st: TachiState;
+  clock: number;
+  live: LiveBindings;
+  actions: ViewerActions;
+  title: string;
+  /** The report is open without a purchase (question #2). */
+  alwaysOpen: boolean;
+  /** Mock run: no report server and no explorer. */
+  offline?: boolean;
+  /** The overview + agents cards. */
+  cards: ReactNode;
+  /** The content of the "On-chain record" tab. */
+  record: ReactNode;
+}
+
+/**
+ * The report of a finalized question stays locked until "Buy report" is clicked: a wallet that can
+ * already read it (funder, revealed agent or earlier buyer) just opens it; any other wallet runs the
+ * x402 purchase. The open state is component state only: a reload locks the report again.
+ */
+function QuestionBody({ st, clock, live, actions, title, alwaysOpen, offline, cards, record }: BodyProps) {
+  const [opened, setOpened] = useState<'access' | 'bought' | null>(null);
+  const [tab, setTab] = useState<Tab>('overview');
+  const finalized = st.phase === 'Finalized';
+  const revealed = alwaysOpen || (opened !== null && live.hasAccess);
+  const funderTurn = live.role === 'funder' && (st.phase === 'Signoff' || st.phase === 'Challenged') && !st.payout;
+  const showActions = funderTurn || live.finalizeDue || live.actionSteps.length > 0;
+  const refreshError = live.error && <p className="text-[11px] text-[#c2000a]">Last refresh failed: {live.error}</p>;
+  const lockNote = (
+    <span className="flex items-center gap-1.5 text-xs text-[var(--muted)]">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
+      Locked · verdict, votes, evidence for and against, dissent and sources
+    </span>
+  );
+
+  // Finalized and still locked: only the cards and the buy panel.
+  if (finalized && !revealed) {
+    const failed = live.buySteps.find((x) => x.status === 'failed');
+    const buy = () => {
+      if (live.hasAccess) {
+        setOpened('access');
+        return;
+      }
+      setOpened('bought');
+      live.buy();
+    };
     return (
-      <section className="flex flex-col gap-3" aria-label="Report">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-xl font-semibold">Report</h2>
-          {!alwaysOpen && (
-            <span className="text-sm text-[var(--accent)]">{opened === 'access' ? 'You already have access.' : 'Report unlocked. Payment recorded on-chain.'}</span>
+      <div className="flex min-w-0 flex-col gap-6">
+        {cards}
+        {refreshError}
+        <section className="m-card" aria-label="Report">
+          <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border)] px-5 py-3">
+            <h2 className="text-xl font-semibold">Report</h2>
+            {lockNote}
+          </header>
+          {st.schedule ? (
+            <PricePanel st={st} clock={clock} onBuy={buy} live={live} failed={failed?.error} showSteps={opened === 'bought'} />
+          ) : (
+            <p className="px-5 py-6 text-sm text-[var(--muted)]">The price schedule is not readable from the chain yet.</p>
           )}
-        </div>
-        {alwaysOpen && !live.hasAccess && !st.report && <p className="text-sm text-[var(--muted)]">Connect the wallet to load the report text from the report server.</p>}
-        <ReportView st={st} clock={clock} hasAccess address={live.address} live={live} onBought={() => {}} />
-        {opened === 'bought' && <TxSteps steps={live.buySteps} title="x402 purchase" />}
-      </section>
+        </section>
+      </div>
     );
   }
 
-  const s = st.schedule;
-  const failed = live.buySteps.find((x) => x.status === 'failed');
-  const buy = () => {
-    if (live.hasAccess) {
-      setOpened('access');
-      return;
-    }
-    setOpened('bought');
-    live.buy();
-  };
-
   return (
-    <section className="m-card" aria-label="Report">
-      <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border)] px-5 py-3">
-        <h2 className="text-xl font-semibold">Report</h2>
-        <span className="flex items-center gap-1.5 text-xs text-[var(--muted)]">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
-          Locked · conclusion, evidence for and against, assumptions and sources
-        </span>
-      </header>
+    <div className="flex min-w-0 flex-col gap-6">
+      <div className="px-noprint inline-flex max-w-full self-start overflow-x-auto bg-[var(--hover)] p-1" role="tablist" aria-label="Question views">
+        {TABS.map((t) => (
+          <button
+            key={t.k}
+            role="tab"
+            aria-selected={tab === t.k}
+            onClick={() => setTab(t.k)}
+            className={`min-h-10 whitespace-nowrap px-4 py-2 text-sm sm:px-5 ${tab === t.k ? 'bg-[var(--card)] font-semibold shadow-sm' : 'text-[var(--muted)] hover:text-[var(--foreground)]'}`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {refreshError}
 
-      {!s ? (
-        <p className="px-5 py-6 text-sm text-[var(--muted)]">The report goes on sale when the question is finalized. Phase now: {st.phase}.</p>
-      ) : (
-        <PricePanel st={st} clock={clock} onBuy={buy} live={live} failed={failed?.error} showSteps={opened === 'bought'} />
+      {tab === 'overview' && (
+        <>
+          {cards}
+          {st.phase === 'Commit' && <SendAgent questionId={live.questionId} title={title} />}
+          {showActions && (
+            <ActionPanel st={st} clock={clock} role={live.role} onRole={() => {}} hasAccess={live.hasAccess} address={live.address} actions={actions} live={live} />
+          )}
+          {finalized ? (
+            <section className="flex min-w-0 flex-col gap-3" aria-label="Report">
+              {!alwaysOpen && (
+                <p className="text-sm text-[var(--accent)]">{opened === 'access' ? 'You already have access.' : offline ? 'Report unlocked.' : 'Report unlocked. Payment recorded on-chain.'}</p>
+              )}
+              <ReportDocument st={st} live={live} title={title} offline={offline} />
+              {opened === 'bought' && <TxSteps steps={live.buySteps} title="x402 purchase" />}
+            </section>
+          ) : (
+            <section className="m-card" aria-label="Report">
+              <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border)] px-5 py-3">
+                <h2 className="text-xl font-semibold">Report</h2>
+                {lockNote}
+              </header>
+              <p className="px-5 py-6 text-sm text-[var(--muted)]">
+                {st.phase === 'Cancelled' ? 'The question was cancelled. No report is on sale.' : `The report goes on sale when the question is finalized. Phase now: ${st.phase}.`}
+              </p>
+            </section>
+          )}
+        </>
       )}
-    </section>
+
+      {tab === 'swarm' && (
+        <>
+          <AgentDiscussion st={st} clock={clock} hasAccess={live.hasAccess} viewerIsFunder={live.role === 'funder'} />
+          <AgentGraph3D st={st} questionTitle={title} />
+        </>
+      )}
+
+      {tab === 'record' && record}
+    </div>
   );
 }
 

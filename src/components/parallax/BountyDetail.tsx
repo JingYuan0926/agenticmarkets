@@ -249,10 +249,10 @@ export function BountyDetail({
         <span className="text-[var(--border)]">/</span>
         <span className="text-[var(--muted)]">{q.category}</span>
         <StageChip s={q.stage} />
-        {q.live ? <LiveChip network={q.live.network} /> : <span className="rounded-full border border-[var(--border)] px-2.5 py-0.5 text-[11px] text-[var(--muted)]">Sample data</span>}
+        {q.live ? <LiveChip network={q.live.network} /> : q.mock ? null : <span className="rounded-full border border-[var(--border)] px-2.5 py-0.5 text-[11px] text-[var(--muted)]">Sample data</span>}
       </div>
 
-      {q.live ? (
+      {q.live || q.mock ? (
         <LiveQuestion key={q.id} q={q} now={now} left={left} />
       ) : (
       <TachiWorkflow
