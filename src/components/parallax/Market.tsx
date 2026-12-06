@@ -33,17 +33,33 @@ const TABS: { k: Tab; label: string }[] = [
 // Demo recording only: live signet questions left off the board. #1, #4, #5 and #6 are stuck in
 // Signoff with no result, and #7 repeats #3. Remove this list after the recording.
 // Board order for the recording: #3 (report on sale), #2 (finished report), #9 (open, agents can join).
-const LIVE_ORDER = ['3', '2', '9'];
-const SHOWN_LIVE_IDS = new Set(LIVE_ORDER);
+const FINISHED_IDS = ['3', '2'];
+// Open questions prepared for the "agent joins" take. The board lists one of them: the first with
+// no agent yet, so every take starts from an empty pool (else the one with the fewest agents).
+const OPEN_POOL = ['15', '16', '17', '9'];
 // Demo recording only: display titles for live questions. The on-chain question text and every
 // report, evidence and agent text stay unchanged. #3's report is about RSA/ECC security; Bitcoin uses ECC.
 const LIVE_TITLE_OVERRIDES: Record<string, string> = {
   '3': 'AI and quantum claims: is Bitcoin’s cryptography still secure?',
 };
+const liveRank = (q: Question) => {
+  const i = FINISHED_IDS.indexOf(q.live?.questionId ?? '');
+  return i === -1 ? FINISHED_IDS.length : i;
+};
+/** The id of the open question to list. */
+function openPick(rows: Question[]): string | undefined {
+  const pool = OPEN_POOL.map((id) => rows.find((q) => q.live?.network === 'signet' && q.live.questionId === id)).filter((q): q is Question => Boolean(q));
+  const pick = pool.find((q) => q.agents.length === 0) ?? [...pool].sort((x, y) => x.agents.length - y.agents.length)[0];
+  return pick?.live?.questionId;
+}
 const demoLiveRows = (rows: Question[]) =>
   rows
-    .filter((q) => !(q.live?.network === 'signet' && !SHOWN_LIVE_IDS.has(q.live.questionId)))
-    .sort((x, y) => LIVE_ORDER.indexOf(x.live?.questionId ?? '') - LIVE_ORDER.indexOf(y.live?.questionId ?? ''))
+    .filter((q) => {
+      if (q.live?.network !== 'signet') return true;
+      if (FINISHED_IDS.includes(q.live.questionId)) return true;
+      return q.live.questionId === openPick(rows);
+    })
+    .sort((x, y) => liveRank(x) - liveRank(y))
     .map((q) => {
       const title = q.live?.network === 'signet' ? LIVE_TITLE_OVERRIDES[q.live.questionId] : undefined;
       return title ? { ...q, title } : q;
