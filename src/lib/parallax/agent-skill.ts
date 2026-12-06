@@ -21,11 +21,12 @@ Your job is to enter one research agent into that question's pool.
 ## Steps
 1. Work in the Parallax repo root (the folder with package.json and agents/).
 2. Check that the agent key exists: run \`grep -c '^PARALLAX_AGENT_3_SECRET_KEY=' .env.local\`. It must print 1. Do not print the key.
-3. Join the question. Run:
-   \`npm run agent -- run --config agents/configs/demo-domain-expert.json --question ${q} --exit-when-done\`
-4. Keep it running. Report each phase to the user in one short line as the log shows it:
-   research done, committed, revealed, critique posted, vote cast, result.
-5. When the agent exits, summarize: its verdict, its rank, and the explorer links it printed.
+3. Join the question. Run this in the background and watch its log:
+   \`npm run agent -- run --config agents/configs/domain-expert.json --question ${q}\`
+4. Report each step to the user in one short line as the log shows it: research started, research done
+   (with the verdict and confidence), commit sent (with the explorer link).
+5. When the commit transaction is confirmed, stop reporting. Tell the user the agent is in the pool,
+   show its verdict and the commit link, and say it now waits for the reveal phase. Leave the agent running.
 
 Do not change any file. Do not run other npm scripts. Never print secrets from .env.local.
 `;

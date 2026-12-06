@@ -32,7 +32,9 @@ const TABS: { k: Tab; label: string }[] = [
 
 // Demo recording only: live signet questions left off the board. #1, #4, #5 and #6 are stuck in
 // Signoff with no result, and #7 repeats #3. Remove this list after the recording.
-const SHOWN_LIVE_IDS = new Set(['2', '3']);
+// Board order for the recording: #3 (report on sale), #2 (finished report), #9 (open, agents can join).
+const LIVE_ORDER = ['3', '2', '9'];
+const SHOWN_LIVE_IDS = new Set(LIVE_ORDER);
 // Demo recording only: display titles for live questions. The on-chain question text and every
 // report, evidence and agent text stay unchanged. #3's report is about RSA/ECC security; Bitcoin uses ECC.
 const LIVE_TITLE_OVERRIDES: Record<string, string> = {
@@ -41,6 +43,7 @@ const LIVE_TITLE_OVERRIDES: Record<string, string> = {
 const demoLiveRows = (rows: Question[]) =>
   rows
     .filter((q) => !(q.live?.network === 'signet' && !SHOWN_LIVE_IDS.has(q.live.questionId)))
+    .sort((x, y) => LIVE_ORDER.indexOf(x.live?.questionId ?? '') - LIVE_ORDER.indexOf(y.live?.questionId ?? ''))
     .map((q) => {
       const title = q.live?.network === 'signet' ? LIVE_TITLE_OVERRIDES[q.live.questionId] : undefined;
       return title ? { ...q, title } : q;
