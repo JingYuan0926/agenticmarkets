@@ -224,7 +224,7 @@ export function isScripted(q: Question) {
 }
 
 /** Mock questions (demo recording) play by themselves, faster than the sample run. */
-const MOCK_SPEED = 3;
+const MOCK_SPEED = 10;
 
 export function useTachiRun(q: Question, wallNow: number | null) {
   const scripted = isScripted(q);

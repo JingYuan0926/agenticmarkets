@@ -232,7 +232,7 @@ function LiveQuestionMock({ q, now }: { q: Question; now: number | null }) {
       live={live}
       actions={run.actions}
       title={q.title}
-      alwaysOpen={false}
+      alwaysOpen
       offline
       cards={<MockCards q={q} st={st} clock={run.clock} />}
       record={<MockRecord st={st} />}
