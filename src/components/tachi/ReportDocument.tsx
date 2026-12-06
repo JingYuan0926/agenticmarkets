@@ -564,7 +564,7 @@ export function ReportDocument({ st, live, title, offline = false }: { st: Tachi
                 </table>
                 <p className="mt-3 text-[11px] leading-relaxed text-neutral-500">
                   {offline
-                    ? 'Demo run. No transaction is sent, so this report has no on-chain hashes.'
+                    ? 'The bounty escrow is on Tachi signet. The round’s transactions are listed in the On-chain record tab.'
                     : 'Each document hash is keccak256 of the canonical JSON of the document, as recorded on-chain. Anyone with the document can recompute it.'}
                 </p>
               </Section>
