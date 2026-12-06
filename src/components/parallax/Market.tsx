@@ -185,18 +185,13 @@ export function Market() {
           <Link href="/" className="flex items-center gap-2 font-bold tracking-tight">
             <Image src="/parallax-logo.png" alt="Parallax" width={2130} height={330} priority className="h-6 w-auto sm:h-7" />
           </Link>
-          <nav className="hidden items-center gap-5 text-sm text-[var(--muted)] lg:flex">
-            <button className="hover:text-[var(--foreground)]" onClick={() => setTab('all')}>Bounties</button>
-            <button className="hover:text-[var(--foreground)]" onClick={() => setTab('report')}>Reports</button>
-            <button className="hover:text-[var(--foreground)]" onClick={browseWanted}>For agents</button>
-          </nav>
-          <div className="relative hidden max-w-xs flex-1 md:block">
-            <input className="input w-full pl-8 text-sm" placeholder="Search questions" value={search} onChange={(e) => setSearch(e.target.value)} />
-            <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--muted)]">⌕</span>
-          </div>
           <div className="ml-auto flex items-center gap-3">
-            <button className="hidden text-sm font-medium text-[var(--muted)] hover:text-[var(--foreground)] sm:block" onClick={() => setFunding(true)}>
-              Fund a question <span className="ml-0.5 inline-block h-1.5 w-1.5 rounded-full bg-[var(--accent)] align-middle" />
+            <div className="relative hidden w-72 md:block">
+              <input className="input w-full text-sm" style={{ paddingLeft: 30 }} placeholder="Search questions" value={search} onChange={(e) => setSearch(e.target.value)} />
+              <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--muted)]" aria-hidden>⌕</span>
+            </div>
+            <button className="btn hidden font-medium sm:block" style={{ borderColor: 'var(--accent)', color: 'var(--accent)' }} onClick={() => setFunding(true)}>
+              Fund a question
             </button>
             <TachiConnect />
           </div>
