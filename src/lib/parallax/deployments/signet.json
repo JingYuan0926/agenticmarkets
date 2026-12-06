@@ -3,6 +3,7 @@
   "chainId": 1413695561,
   "deployedAt": "2026-12-06T13:03:27.525Z",
   "deployer": "0x8eFB497a318A48Ac3e12E6aA728104D6afa258Da",
+  "startHeight": 2106231,
   "contracts": {
     "token": "0x80DE84Fe84a6c911c9751a6af8184D84aBaAFd1F",
     "registry": "0xaeE43CaD3A3Cb16Bfb200BDe79Dda2dfb7f2B5F5",
