@@ -5,10 +5,12 @@
  * Pure functions, no React and no I/O, so they run in the browser and in Node scripts alike.
  *
  * Rule: nothing is invented. Contract views do not expose transaction hashes, vote timestamps,
- * the list of individual purchases or the pre-revision verdicts, so those fields stay empty
- * ("" / 0 / []) and the components hide them. Texts that live in off-chain documents (reports,
+ * the list of individual purchases or the pre-revision verdicts; those come from the contracts'
+ * event logs (`lib/parallax/events.ts`) when the caller passes them in, and otherwise stay empty
+ * ("" / 0 / []) so the components hide them. Texts that live in off-chain documents (reports,
  * critiques, the challenge reason) are filled only when the caller passes the documents in.
  */
+import type { ParallaxEvent, RefusedPurchase } from '@/lib/parallax/events';
 import { PHASE_NAMES, PUSD_DECIMALS } from '@/lib/parallax/types';
 import type {
   AgentRecord,
@@ -144,10 +146,32 @@ function approvedByFunder(q: QuestionRecord): boolean {
   return q.finalized && q.finalizedAt < deadline;
 }
 
-export function toTachiState(s: QuestionState, docs: LiveDocs = {}, extra: { viewerPurchases?: Purchase[] } = {}): TachiState {
+/** What the event logs add on top of the contract views (all optional: missing = left empty). */
+export interface LiveExtra {
+  /** This browser session's own purchase, shown until its AccessPurchased log is read. */
+  viewerPurchases?: Purchase[];
+  /** This question's events (fetchQuestionEvents), in chain order, with block times. */
+  events?: ParallaxEvent[];
+  /** Refused purchases of this question (fetchRefusedPurchases, already filtered). */
+  refused?: RefusedPurchase[];
+  /** agentId → registered name, for buyers that are agents but not participants. */
+  agentNames?: Record<string, string>;
+  /** The viewer's address, to label its own purchases "You". */
+  viewer?: string;
+}
+
+/** Block time of an event in ms, or `fallback` when the header was not read. */
+const evAt = (e: { time?: number } | undefined, fallback: number) => (e?.time ? e.time * 1000 : fallback);
+
+export function toTachiState(s: QuestionState, docs: LiveDocs = {}, extra: LiveExtra = {}): TachiState {
   const { q } = s;
   const subs = s.submissions;
   const idAt = (index: number) => agentIdOf(subs.find((x) => x.index === index));
+  const events = extra.events ?? [];
+  const haveLogs = extra.events !== undefined;
+  const ev = (kind: ParallaxEvent['kind'], index?: number) => events.find((e) => e.kind === kind && (index === undefined || e.index === index));
+  const evAll = (kind: ParallaxEvent['kind'], index?: number) => events.filter((e) => e.kind === kind && (index === undefined || e.index === index));
+  const docOf = (hash: string | undefined) => (hash ? (docs.reports?.[lc(hash)] ?? docs.assembled?.submissions.find((x) => lc(x.reportHash) === lc(hash))?.report ?? null) : null);
 
   const agents: SwarmAgent[] = subs.map((sub) => {
     const id = agentIdOf(sub);
@@ -164,35 +188,61 @@ export function toTachiState(s: QuestionState, docs: LiveDocs = {}, extra: { vie
 
   const submissions: Submission[] = subs.map((sub) => {
     const report = reportDocOf(sub, docs);
+    const revealEv = ev('Revealed', sub.index);
+    const revisedEvs = evAll('Revised', sub.index);
+    // With the Revealed log the reveal shows what was first revealed; without it, the latest on-chain state.
+    const original = revealEv && (revisedEvs.length > 0 || lc(revealEv.hash ?? '') !== lc(sub.reportHash)) ? docOf(revealEv.hash) : report;
     return {
       agentId: agentIdOf(sub),
       commitHash: sub.commitment,
       committedAt: ms(sub.committedAt),
-      commitTx: '',
+      commitTx: ev('Committed', sub.index)?.txHash ?? '',
       reveal: sub.revealed
-        ? {
-            verdict: verdictOf(sub.verdict),
-            verdictText: sub.verdict,
-            confidence: sub.confidenceBps / 10000,
-            summary: report ? clip(report.answer, 600) : '',
-            reportHash: sub.reportHash,
-            at: ms(sub.revealedAt),
-            tx: '',
-          }
+        ? revealEv
+          ? {
+              verdict: verdictOf(revealEv.verdict ?? ''),
+              verdictText: revealEv.verdict ?? '',
+              confidence: (revealEv.confidenceBps ?? 0) / 10000,
+              summary: original ? clip(original.answer, 600) : '',
+              reportHash: revealEv.hash ?? sub.reportHash,
+              at: evAt(revealEv, ms(sub.revealedAt)),
+              tx: revealEv.txHash,
+            }
+          : {
+              verdict: verdictOf(sub.verdict),
+              verdictText: sub.verdict,
+              confidence: sub.confidenceBps / 10000,
+              summary: report ? clip(report.answer, 600) : '',
+              reportHash: sub.reportHash,
+              at: ms(sub.revealedAt),
+              tx: '',
+            }
         : undefined,
-      // The chain keeps only the latest verdict/hash and a revision counter, so one entry stands for all of them.
       revisions:
-        sub.revisions > 0
-          ? [
-              {
-                at: ms(sub.revealedAt),
-                note:
-                  report?.changeNote ??
-                  `Revised ${sub.revisions} time${sub.revisions === 1 ? '' : 's'} on-chain. The verdict and report hash shown are the latest version.`,
-                tx: '',
-              },
-            ]
-          : [],
+        haveLogs
+          ? // One entry per Revised log, each with its own verdict, report hash and tx. (The contract's
+            // revision counter also counts a challenge response, which is shown under sign-off instead.)
+            revisedEvs.map((e, i) => ({
+              at: evAt(e, ms(sub.revealedAt)),
+              note: docOf(e.hash)?.changeNote ?? `Revision ${i + 1} of ${revisedEvs.length} recorded on-chain (new verdict and report hash).`,
+              verdict: verdictOf(e.verdict ?? ''),
+              verdictText: e.verdict,
+              confidence: (e.confidenceBps ?? 0) / 10000,
+              reportHash: e.hash,
+              tx: e.txHash,
+            }))
+          : sub.revisions > 0
+            ? // Without logs the chain keeps only the latest verdict/hash and a revision counter, so one entry stands for all of them.
+              [
+                {
+                  at: ms(sub.revealedAt),
+                  note:
+                    report?.changeNote ??
+                    `Revised ${sub.revisions} time${sub.revisions === 1 ? '' : 's'} on-chain. The verdict and report hash shown are the latest version.`,
+                  tx: '',
+                },
+              ]
+            : [],
     };
   });
 
@@ -205,14 +255,16 @@ export function toTachiState(s: QuestionState, docs: LiveDocs = {}, extra: { vie
       severity: doc ? severityOf(doc) : undefined,
       text: doc?.summary ?? '',
       at: ms(c.at),
-      tx: '',
+      tx: events.find((e) => e.kind === 'Critiqued' && lc(e.hash ?? '') === lc(c.critiqueHash) && e.from === c.fromIndex)?.txHash ?? '',
     };
   });
 
-  // getVotes() is indexed by submission; an empty ranking means "has not voted". Vote times are not exposed.
-  const votes: Vote[] = s.votes.flatMap((ranking, index) =>
-    ranking.length > 0 && idAt(index) ? [{ voter: idAt(index), ranking: ranking.map(idAt).filter(Boolean), at: 0, tx: '' }] : [],
-  );
+  // getVotes() is indexed by submission; an empty ranking means "has not voted". Vote times and txs come from the Voted logs.
+  const votes: Vote[] = s.votes.flatMap((ranking, index) => {
+    if (!(ranking.length > 0 && idAt(index))) return [];
+    const e = ev('Voted', index);
+    return [{ voter: idAt(index), ranking: ranking.map(idAt).filter(Boolean), at: evAt(e, 0), tx: e?.txHash ?? '' }];
+  });
 
   const revealedAny = subs.some((x) => x.revealed);
   const leaderIndex = q.finalized ? q.winnerIndex : votes.length > 0 && s.tally ? s.tally.leader : null;
@@ -220,8 +272,42 @@ export function toTachiState(s: QuestionState, docs: LiveDocs = {}, extra: { vie
 
   const assembled = docs.assembled ?? null;
   const challengeDoc = docs.challenge ?? assembled?.challenge?.reason ?? null;
-  const challengedAt = q.challenged ? ms(q.correctionDeadline - BigInt(q.params.correctionWindow)) : 0;
+  const challengedEv = ev('Challenged');
+  const respondedEv = ev('ChallengeResponded');
+  const finalizedEv = ev('Finalized');
+  const createdEv = ev('QuestionCreated');
+  const challengedAt = q.challenged ? evAt(challengedEv, ms(q.correctionDeadline - BigInt(q.params.correctionWindow))) : 0;
   const winnerReport = leader ? reportDocOf(leader, docs) : null;
+  const approved = finalizedEv ? finalizedEv.approvedByFunder === true : approvedByFunder(q);
+
+  // Purchases: AccessPurchased logs, refused buys (reverted txs), then this session's own buy until its log is read.
+  const me = extra.viewer ? lc(extra.viewer) : null;
+  const readerName = (buyer: string, agentId?: string) =>
+    me && lc(buyer) === me ? 'You' : agentId && agentId !== '0' ? (s.agents[agentId]?.name || extra.agentNames?.[agentId] || `Agent #${agentId}`) : shortAddr(buyer);
+  const logged: Purchase[] = evAll('AccessPurchased').map((e) => ({
+    id: e.txHash,
+    at: evAt(e, 0),
+    reader: readerName(e.buyer ?? '', e.agentId),
+    address: e.buyer ?? '',
+    isAgent: Boolean(e.agentId && e.agentId !== '0'),
+    price: pusd(e.amount ?? BigInt(0)),
+    status: 'paid',
+    tx: e.txHash,
+  }));
+  const refused: Purchase[] = (extra.refused ?? []).map((r) => ({
+    id: r.txHash,
+    at: r.time ? r.time * 1000 : 0,
+    reader: readerName(r.buyer, r.agentId),
+    address: r.buyer,
+    isAgent: Boolean(r.agentId && r.agentId !== '0'),
+    price: r.price !== undefined ? pusd(r.price) : 0,
+    status: 'rejected',
+    error: r.error === 'SpendLimitExceeded' || r.error === 'PriceAboveMax' ? r.error : undefined,
+    limit: r.limit !== undefined ? pusd(r.limit) : undefined,
+    tx: r.txHash,
+  }));
+  const loggedTx = new Set(logged.map((p) => lc(p.tx)));
+  const purchases = [...logged, ...refused, ...(extra.viewerPurchases ?? []).filter((p) => !p.tx || !loggedTx.has(lc(p.tx)))].sort((x, y) => x.at - y.at);
 
   const finalizedPaid = q.finalized && revealedAny;
   const bounty = pusd(q.params.bounty);
@@ -238,20 +324,37 @@ export function toTachiState(s: QuestionState, docs: LiveDocs = {}, extra: { vie
     submissions,
     critiques,
     votes,
-    approved: approvedByFunder(q) ? { at: ms(q.finalizedAt), tx: '' } : undefined,
+    created: createdEv ? { at: evAt(createdEv, ms(q.createdAt)), tx: createdEv.txHash } : undefined,
+    approved: q.finalized && approved ? { at: evAt(finalizedEv, ms(q.finalizedAt)), tx: finalizedEv?.txHash ?? '' } : undefined,
     challenge: q.challenged
       ? {
           at: challengedAt,
           text: challengeDoc?.reason ?? '',
-          tx: '',
-          response:
-            assembled?.challenge?.responded && leader
+          tx: challengedEv?.txHash ?? '',
+          response: respondedEv
+            ? {
+                at: evAt(respondedEv, challengedAt),
+                agentId: idAt(respondedEv.index ?? -1) || (leader ? agentIdOf(leader) : ''),
+                text: docOf(respondedEv.hash)?.changeNote ?? winnerReport?.changeNote ?? '',
+                verdict: respondedEv.verdict ? verdictOf(respondedEv.verdict) : undefined,
+                verdictText: respondedEv.verdict,
+                tx: respondedEv.txHash,
+              }
+            : assembled?.challenge?.responded && leader
               ? { at: challengedAt, agentId: agentIdOf(leader), text: winnerReport?.changeNote ?? '', tx: '' }
               : undefined,
         }
       : undefined,
-    payout: finalizedPaid && leader ? { at: ms(q.finalizedAt), agentId: agentIdOf(leader), amount: bounty, tx: '' } : undefined,
-    purchases: extra.viewerPurchases ?? [],
+    payout:
+      finalizedPaid && leader
+        ? {
+            at: evAt(finalizedEv, ms(q.finalizedAt)),
+            agentId: agentIdOf(leader),
+            amount: finalizedEv?.amount !== undefined ? pusd(finalizedEv.amount) : bounty,
+            tx: finalizedEv?.txHash ?? '',
+          }
+        : undefined,
+    purchases,
     schedule: q.finalized
       ? { p0: pusd(a.startPrice), decay: 1 - a.decayBps / 10000, floor: pusd(a.floorPrice), stepSec: a.stepSeconds, startAt: ms(q.finalizedAt), decimals: PUSD_DECIMALS }
       : null,

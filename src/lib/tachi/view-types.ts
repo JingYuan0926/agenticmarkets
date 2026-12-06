@@ -51,6 +51,8 @@ export interface Revision {
   at: number;
   note: string;
   verdict?: Verdict;
+  /** The revised verdict sentence as recorded on-chain (live data with event logs). */
+  verdictText?: string;
   confidence?: number;
   reportHash?: string;
   tx: string;
@@ -87,7 +89,8 @@ export interface Challenge {
   at: number;
   text: string;
   tx: string;
-  response?: { at: number; agentId: string; text: string; tx: string };
+  /** `verdictText`: the corrected verdict recorded on-chain (live data with event logs). */
+  response?: { at: number; agentId: string; text: string; verdict?: Verdict; verdictText?: string; tx: string };
 }
 
 export interface Payout {
@@ -153,6 +156,8 @@ export interface TachiState {
   phase: Phase;
   phaseEndsAt: number | null; // ms epoch of the next deadline
   agents: SwarmAgent[];
+  /** The createQuestion tx (live data with event logs). */
+  created?: { at: number; tx: string };
   submissions: Submission[];
   critiques: Critique[];
   votes: Vote[];
@@ -167,7 +172,8 @@ export interface TachiState {
   /** True while this is scripted demo data (hashes are placeholders). */
   demo: boolean;
   // Live data only: totals read from the chain. Individual purchases are not enumerable from
-  // contract views, so `purchases` holds only what this browser session bought.
+  // contract views; `purchases` comes from the AccessPurchased logs (plus refused buys and this
+  // browser session's own purchase).
   /** Current price from ReportAccess.priceOf. */
   price?: number;
   /** Total reimbursed to the funder so far (capped at the bounty). */
@@ -179,7 +185,8 @@ export interface TachiState {
 export const EXPLORER = 'https://signet.tachibtcscan.com';
 /** Same form as explorerTx() in lib/parallax/config: the explorer takes tx hashes without 0x. */
 export const txUrl = (h: string) => `${EXPLORER}/tx/${h.replace(/^0x/i, '').toLowerCase()}`;
-export const addressUrl = (a: string) => `${EXPLORER}/address/${a}`;
+/** Same form as explorerAddress() in lib/parallax/config. */
+export const addressUrl = (a: string) => `${EXPLORER}/evm/address/${a.toLowerCase()}`;
 
 /** Borda count: with n candidates, 1st place earns n-1 points (here n = agents minus the voter). */
 export function bordaTally(agents: SwarmAgent[], votes: Vote[]) {

@@ -108,7 +108,13 @@ export function ReportView({ st, clock, hasAccess, address, onBought, live }: { 
   const winnerId = st.payout?.agentId ?? (st.votes.length ? tally[0].agent.id : undefined);
   const winner = st.agents.find((a) => a.id === winnerId);
   const wsub = st.submissions.find((s) => s.agentId === winnerId);
-  const verdict = wsub?.revisions.findLast((r) => r.verdict)?.verdict ?? wsub?.reveal?.verdict;
+  const corrected = st.challenge?.response?.agentId === winnerId ? st.challenge?.response : undefined;
+  const verdict = corrected?.verdict ?? wsub?.revisions.findLast((r) => r.verdict)?.verdict ?? wsub?.reveal?.verdict;
+  // The winner's latest on-chain verdict: a challenge correction, else its last revision, else its reveal.
+  const verdictText =
+    corrected?.verdictText ??
+    wsub?.revisions.findLast((r) => r.verdictText)?.verdictText ??
+    wsub?.reveal?.verdictText;
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
@@ -120,7 +126,7 @@ export function ReportView({ st, clock, hasAccess, address, onBought, live }: { 
             {verdict && <VerdictBadge v={verdict} />}
             <span className="ml-auto text-xs text-[var(--muted)]">{st.payout ? 'Finalized' : 'Not final yet'}</span>
           </div>
-          {wsub?.reveal?.verdictText && <p className="mt-3 text-sm"><span className="text-[var(--muted)]">On-chain verdict: </span>{wsub.reveal.verdictText}</p>}
+          {verdictText && <p className="mt-3 text-sm"><span className="text-[var(--muted)]">On-chain verdict: </span>{verdictText}</p>}
           <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
             {winner && <span className="flex items-center gap-2"><span className="text-[var(--muted)]">Winning report by</span><AgentChip a={winner} size={24} sub="" /></span>}
             {st.reportHash && <HashLink hash={st.reportHash} tx={false} label="report hash" />}
@@ -195,6 +201,25 @@ export function ReportView({ st, clock, hasAccess, address, onBought, live }: { 
               <p className="text-[11px] text-[var(--muted)]">
                 price(k) = max({st.schedule.floor}, {st.schedule.p0} · {st.schedule.decay}^k) · ● paid · ✕ rejected
               </p>
+            </div>
+          )}
+          {st.purchases.length > 0 && (
+            <div>
+              <div className="mb-1 text-xs uppercase tracking-wider text-[var(--muted)]">Purchases</div>
+              <ul className="flex flex-col divide-y divide-[var(--border)] text-sm">
+                {st.purchases.map((p) => (
+                  <li key={p.id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 py-1.5">
+                    <b className="truncate">{p.reader}</b>
+                    {p.isAgent && <span className="rounded-full border border-[var(--border)] px-1.5 text-[10px] text-[var(--muted)]">agent</span>}
+                    {p.status === 'paid' ? (
+                      <span className="text-[var(--muted)]">paid <b className="text-[var(--foreground)]">{fmtAmt(p.price, st.token)}</b></span>
+                    ) : (
+                      <span className="text-[#c2000a]">refused · {p.error ?? 'reverted'}{p.price ? ` at ${fmtAmt(p.price, st.token)}` : ''}</span>
+                    )}
+                    <span className="ml-auto"><HashLink hash={p.tx} label={p.status === 'paid' ? 'tx' : 'reverted tx'} /></span>
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
           {!hasAccess && <BuyBox st={st} clock={clock} address={address} onBought={onBought} live={live} />}

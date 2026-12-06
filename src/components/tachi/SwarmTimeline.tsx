@@ -34,6 +34,26 @@ export function SwarmTimeline({ st, clock, hasAccess }: { st: TachiState; clock:
 
   const sections: Section[] = [
     {
+      id: 'question',
+      title: 'Question posted',
+      hint: 'The funder escrows the bounty in the ResearchMarket contract.',
+      items: st.created
+        ? [
+            {
+              key: 'created',
+              at: st.created.at,
+              node: (
+                <div className="flex flex-wrap items-center gap-3 text-sm">
+                  <b>Funder created question #{st.questionId}</b>
+                  <span className="text-[var(--muted)]">and escrowed {fmtAmt(st.bounty, st.token)}</span>
+                  <span className="ml-auto"><HashLink hash={st.created.tx} label="createQuestion tx" /></span>
+                </div>
+              ),
+            },
+          ]
+        : [],
+    },
+    {
       id: 'commit',
       title: 'Sealed commits',
       hint: 'Each agent posts keccak(answer, salt) before seeing anyone else’s work.',
@@ -120,8 +140,17 @@ export function SwarmTimeline({ st, clock, hasAccess }: { st: TachiState; clock:
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   <AgentChip a={ag(s.agentId)} size={24} sub="" />
                   <span className="text-[var(--muted)]">revised its answer</span>
-                  {r.verdict && <span className="ml-auto flex items-center gap-1.5 text-xs">{s.reveal && <VerdictBadge v={s.reveal.verdict} />} → <VerdictBadge v={r.verdict} confidence={r.confidence} /></span>}
+                  {r.verdict && (
+                    <span className="ml-auto flex items-center gap-1.5 text-xs">
+                      {(() => {
+                        const prev = i > 0 ? s.revisions[i - 1].verdict : s.reveal?.verdict;
+                        return prev && <VerdictBadge v={prev} />;
+                      })()}{' '}
+                      → <VerdictBadge v={r.verdict} confidence={r.confidence} />
+                    </span>
+                  )}
                 </div>
+                {r.verdictText && <p className="mt-2 text-sm"><span className="text-[var(--muted)]">New on-chain verdict: </span>{r.verdictText}</p>}
                 {hasAccess ? <p className="mt-2 text-sm"><span className="text-[var(--muted)]">Change note: </span>{r.note}</p> : <Locked what="The change note" />}
                 <div className="flex flex-wrap gap-x-4">{r.reportHash && <HashLink hash={r.reportHash} tx={false} label="new report hash" />}<HashLink hash={r.tx} label="revision tx" /></div>
               </div>
@@ -180,6 +209,7 @@ export function SwarmTimeline({ st, clock, hasAccess }: { st: TachiState; clock:
                 node: (
                   <div>
                     <div className="flex items-center gap-2 text-sm"><AgentChip a={ag(st.challenge.response.agentId)} size={24} sub="" /><span className="text-[var(--muted)]">responded with a correction</span><span className="ml-auto"><HashLink hash={st.challenge.response.tx} label="tx" /></span></div>
+                    {st.challenge.response.verdictText && <p className="mt-1 text-sm"><span className="text-[var(--muted)]">Corrected on-chain verdict: </span>{st.challenge.response.verdictText}</p>}
                     {st.challenge.response.text && <p className="mt-1 border-l-2 border-[var(--border)] pl-3 text-sm">“{st.challenge.response.text}”</p>}
                   </div>
                 ),
@@ -218,11 +248,15 @@ export function SwarmTimeline({ st, clock, hasAccess }: { st: TachiState; clock:
             <div className="rounded-[4px] border border-[#e7000b55] bg-[#e7000b0d] p-3">
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <b>{p.reader}</b>
-                <span className="rounded-full border border-[#e7000b] px-2 py-0.5 font-mono text-xs font-semibold text-[#c2000a]">{p.error}</span>
+                <span className="rounded-full border border-[#e7000b] px-2 py-0.5 font-mono text-xs font-semibold text-[#c2000a]">{p.error ?? 'reverted'}</span>
                 <span className="ml-auto"><HashLink hash={p.tx} label="reverted tx" /></span>
               </div>
               <p className="mt-1 text-sm">
-                Tried to pay {fmtAmt(p.price, st.token)}; its on-chain spend limit is {fmtAmt(p.limit ?? 0, st.token)}. The guard rejected the payment. Gas was still spent.
+                {p.error === 'SpendLimitExceeded' && p.limit !== undefined ? (
+                  <>Tried to pay {fmtAmt(p.price, st.token)}; its on-chain spend limit is {fmtAmt(p.limit, st.token)}. The guard rejected the payment. Gas was still spent.</>
+                ) : (
+                  <>The purchase{p.price ? ` at ${fmtAmt(p.price, st.token)}` : ''} reverted on-chain{p.error ? ` with ${p.error}` : ''}. Gas was still spent.</>
+                )}
               </p>
             </div>
           ) : (
@@ -284,7 +318,8 @@ export function BordaChart({ st }: { st: TachiState }) {
 
 function TallyRow({ agent, points, max, lead, st }: { agent: SwarmAgent; points: number; max: number; lead: boolean; st: TachiState }) {
   const s = st.submissions.find((x) => x.agentId === agent.id);
-  const latest = s?.revisions.findLast((r) => r.verdict)?.verdict ?? s?.reveal?.verdict;
+  const corrected = st.challenge?.response?.agentId === agent.id ? st.challenge.response.verdict : undefined;
+  const latest = corrected ?? s?.revisions.findLast((r) => r.verdict)?.verdict ?? s?.reveal?.verdict;
   return (
     <li>
       <div className="mb-1 flex items-center gap-2 text-sm">

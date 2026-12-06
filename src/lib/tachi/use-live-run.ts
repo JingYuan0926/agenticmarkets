@@ -5,7 +5,8 @@
  * `useLiveRun(q, wallNow)` returns the shape `TachiWorkflow` gets from the demo's `useTachiRun`
  * ({ state, clock, ready, controls, actions }) plus `live`: the viewer's on-chain role and the real
  * transaction flows (approve / challenge / finalize / x402 purchase). It reads through
- * `ParallaxProvider` + `useQuestion` (polled every 5 s) and maps with `live-adapter.ts`.
+ * `ParallaxProvider` + `useQuestion` (polled every 5 s) and maps with `live-adapter.ts`. Transaction
+ * hashes, vote times and the purchase list come from the event logs (`useQuestionEvents`, every 10 s).
  *
  * `useLiveQuestions()` lists the on-chain questions as board rows.
  *
@@ -17,10 +18,12 @@ import type { Hex } from 'viem';
 import { useChainNow, useParallax } from '@/components/parallax-app/ParallaxProvider';
 import { useTxFlow, type FlowStep } from '@/components/parallax-app/TxFlow';
 import { useAsyncData } from '@/components/parallax-app/useAsyncData';
+import { useQuestionEvents } from '@/components/parallax-app/useEvents';
 import { useDocuments, useQuestion, type DocState } from '@/components/parallax-app/useQuestion';
 import type { TxStep } from '@/components/tachi/TxSteps';
 import type { Question } from '@/lib/parallax-data';
 import { explorerTx } from '@/lib/parallax/config';
+import type { ParallaxEvent, RefusedPurchase } from '@/lib/parallax/events';
 import type {
   AgentRecord,
   AssembledReport,
@@ -60,6 +63,14 @@ export interface LiveBindings {
   reportNote: string | null;
   /** Last polling error, if the chain could not be read. */
   error: string | null;
+  /** This question's event logs (null until read), for the on-chain record. */
+  events: ParallaxEvent[] | null;
+  /** agentId → AgentRegistered event (owner, operator, registration tx). */
+  registrations: Map<string, ParallaxEvent>;
+  /** Refused (reverted) purchases of this question, found from the buyers' transactions. */
+  refused: RefusedPurchase[];
+  /** Last event-log read error. */
+  eventsError: string | null;
 }
 
 const STATUS: Record<FlowStep['status'], TxStep['status']> = { pending: 'todo', running: 'active', done: 'done', skipped: 'done', error: 'failed' };
@@ -88,6 +99,7 @@ export function useLiveRun(q: Question, wallNow: number | null) {
   const questionId = q.live?.questionId ?? null;
   const id = useMemo(() => (questionId && /^\d+$/.test(questionId) ? BigInt(questionId) : null), [questionId]);
   const { data: s, error, refresh } = useQuestion(id);
+  const logs = useQuestionEvents(id === null ? null : id.toString());
 
   const actionFlow = useTxFlow();
   const buyFlow = useTxFlow();
@@ -105,11 +117,17 @@ export function useLiveRun(q: Question, wallNow: number | null) {
   // Before finalization (or while the report loads) participants read the individual documents.
   const wantDocs = canRead && !assembled;
   const idText = questionId ?? '0';
-  const reportDocs = useDocuments<SubmissionReport>(
-    s ? s.submissions.filter((x) => x.revealed).map((x) => ({ hash: x.reportHash, uri: x.reportURI })) : [],
-    idText,
-    wantDocs,
-  );
+  // Latest reports, plus earlier versions named by Revealed / Revised / ChallengeResponded logs.
+  const reportRefs = useMemo(() => {
+    const refs = s ? s.submissions.filter((x) => x.revealed).map((x) => ({ hash: x.reportHash, uri: x.reportURI })) : [];
+    for (const e of logs.events ?? []) {
+      if ((e.kind === 'Revealed' || e.kind === 'Revised' || e.kind === 'ChallengeResponded') && e.hash && !refs.some((r) => r.hash.toLowerCase() === e.hash!.toLowerCase())) {
+        refs.push({ hash: e.hash, uri: e.uri ?? '' });
+      }
+    }
+    return refs;
+  }, [s, logs.events]);
+  const reportDocs = useDocuments<SubmissionReport>(reportRefs, idText, wantDocs);
   const critiqueDocs = useDocuments<CritiqueDoc>(s ? s.critiques.map((c) => ({ hash: c.critiqueHash, uri: c.critiqueURI })) : [], idText, wantDocs);
   const challengeDocs = useDocuments<ChallengeDoc>(s && s.q.challenged ? [{ hash: s.q.challengeHash, uri: s.q.challengeURI }] : [], idText, wantDocs);
 
@@ -123,9 +141,15 @@ export function useLiveRun(q: Question, wallNow: number | null) {
         challenge: challengeDocs[s.q.challengeHash.toLowerCase()]?.doc ?? null,
         assembled,
       },
-      { viewerPurchases: mine ? [mine.purchase] : [] },
+      {
+        viewerPurchases: mine ? [mine.purchase] : [],
+        events: logs.events ?? undefined,
+        refused: logs.refused,
+        agentNames: Object.fromEntries([...logs.agents].map(([agentId, e]) => [agentId, e.name ?? ''])),
+        viewer: address ?? undefined,
+      },
     );
-  }, [s, reportDocs, critiqueDocs, challengeDocs, assembled, mine]);
+  }, [s, reportDocs, critiqueDocs, challengeDocs, assembled, mine, logs, address]);
 
   const clock = chainNow !== null ? chainNow * 1000 : (wallNow ?? 0);
 
@@ -258,6 +282,10 @@ export function useLiveRun(q: Question, wallNow: number | null) {
     buy,
     reportNote,
     error,
+    events: logs.events,
+    registrations: logs.agents,
+    refused: logs.refused,
+    eventsError: logs.error,
   };
 
   // Same keys as the demo's ViewerActions; the components call `live.*` for real transactions.

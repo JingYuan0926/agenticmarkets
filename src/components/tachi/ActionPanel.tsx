@@ -4,7 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { bordaTally, funderNetCost, priceAt, stepPrice, type Role, type TachiState } from '@/lib/tachi/view-types';
 import type { LiveBindings } from '@/lib/tachi/use-live-run';
-import { AgentChip, VerdictBadge, fmtAmt, fmtClock, shortHash } from './bits';
+import { AgentChip, HashLink, VerdictBadge, fmtAmt, fmtClock, shortHash } from './bits';
 import { TxSteps, useSimTxFlow } from './TxSteps';
 
 export interface ViewerActions {
@@ -166,7 +166,7 @@ export function ActionPanel({
                 Approve winner
               </button>
               {st.challenge ? (
-                <p className="text-xs text-[var(--muted)]">You have used your one challenge.</p>
+                <p className="flex flex-wrap items-center gap-x-2 text-xs text-[var(--muted)]">You have used your one challenge. <HashLink hash={st.challenge.tx} label="challenge tx" /></p>
               ) : (
                 <div className="flex flex-col gap-2">
                   <label className="flex flex-col gap-1 text-xs text-[var(--muted)]">
@@ -182,6 +182,11 @@ export function ActionPanel({
           )}
           {st.phase === 'Challenged' && <p className="text-sm">Waiting for <b>{winner?.name}</b> to answer your challenge.</p>}
           {st.approved && !st.payout && <p className="text-sm">Approved. Anyone can now finalize and release the bounty.</p>}
+          {st.payout && (
+            <p className="flex flex-wrap items-center gap-x-2 text-sm">
+              Bounty paid: {fmtAmt(st.payout.amount, st.token)}. <HashLink hash={st.payout.tx} label="payout tx" />
+            </p>
+          )}
           {!['Signoff', 'Challenged', 'Finalized'].includes(st.phase) && (
             <p className="text-sm text-[var(--muted)]">You act at sign-off. Agents are working now{st.phaseEndsAt ? ` · ${st.phase} ends in ${fmtClock(st.phaseEndsAt - clock)}` : ''}.</p>
           )}
@@ -205,10 +210,10 @@ export function ActionPanel({
             if (!s) return <p className="text-[var(--muted)]">Not committed yet.</p>;
             return (
               <ul className="flex flex-col gap-1">
-                <li>Committed ✓</li>
-                <li>{s.reveal ? <>Revealed <VerdictBadge v={s.reveal.verdict} confidence={s.reveal.confidence} /></> : 'Sealed, reveal pending'}</li>
+                <li className="flex flex-wrap items-center gap-x-2">Committed ✓ <HashLink hash={s.commitTx} label="tx" /></li>
+                <li className="flex flex-wrap items-center gap-x-2">{s.reveal ? <>Revealed <VerdictBadge v={s.reveal.verdict} confidence={s.reveal.confidence} /> <HashLink hash={s.reveal.tx} label="tx" /></> : 'Sealed, reveal pending'}</li>
                 {st.votes.length > 0 && <li>Current rank: <b>#{rank}</b> of {st.agents.length}</li>}
-                {st.payout?.agentId === mine.id && <li><b>Won {fmtAmt(st.payout.amount, st.token)}</b></li>}
+                {st.payout?.agentId === mine.id && <li className="flex flex-wrap items-center gap-x-2"><b>Won {fmtAmt(st.payout.amount, st.token)}</b> <HashLink hash={st.payout.tx} label="payout tx" /></li>}
               </ul>
             );
           })()}

@@ -3,11 +3,11 @@
 import { useState, type ReactNode } from 'react';
 import { useConnection } from 'wagmi';
 import type { Question } from '@/lib/parallax-data';
-import Link from 'next/link';
 import { useTachiRun, type TachiRun } from '@/lib/tachi/demo-run';
 import { useLiveRun, type LiveBindings } from '@/lib/tachi/use-live-run';
 import type { Role, TachiState } from '@/lib/tachi/view-types';
 import { ActionPanel, type ViewerActions } from './ActionPanel';
+import { OnChainRecord } from './OnChainRecord';
 import { PhaseStepper } from './PhaseStepper';
 import { ReportView } from './ReportView';
 import { BordaChart, MinorityFindings, SwarmTimeline } from './SwarmTimeline';
@@ -25,6 +25,7 @@ function latestEventAt(st: TachiState) {
     st.approved?.at ?? 0,
     st.payout?.at ?? 0,
     ...st.purchases.map((p) => p.at),
+    st.created?.at ?? 0,
   );
 }
 
@@ -145,7 +146,6 @@ function WorkflowView({
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[#16a34a] px-2 py-0.5 font-semibold uppercase tracking-wider text-[#16a34a]"><span className="live-dot" /> Live on Tachi {live.network}</span>
           <span>Question #{live.questionId}, read from the contracts every 5 s.</span>
           {live.error && <span className="text-[#c2000a]">Last refresh failed: {live.error}</span>}
-          <Link className="underline hover:text-[var(--foreground)]" href={`/parallax/q/${live.questionId}`}>Open in the functional UI →</Link>
         </p>
       ) : (
         <p className="text-[11px] text-[var(--muted)]">Sample bounty: a static demo state, not on-chain. Rows tagged “Live on Tachi” on the board read the contracts.</p>
@@ -169,6 +169,7 @@ function WorkflowView({
       </div>
 
       {tab === 'overview' && overview}
+      {tab === 'overview' && live && <OnChainRecord st={st} live={live} />}
 
       {tab === 'swarm' && (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
