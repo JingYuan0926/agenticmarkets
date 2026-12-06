@@ -6,12 +6,39 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "contracts:setup": "cd contracts && forge install foundry-rs/forge-std --no-git",
+    "contracts:build": "cd contracts && forge build",
+    "contracts:test": "cd contracts && forge test -vv",
+    "parallax:abi": "tsx scripts/parallax/gen-abi.ts",
+    "parallax:deploy": "tsx scripts/parallax/deploy.ts",
+    "parallax:keys": "tsx scripts/parallax/keys.ts",
+    "parallax:fund": "tsx scripts/parallax/fund.ts",
+    "parallax:e2e": "tsx scripts/parallax/e2e-local.ts",
+    "agent": "tsx agents/cli.ts",
+    "parallax:funder": "tsx scripts/parallax/funder.ts",
+    "parallax:demo": "tsx scripts/parallax/demo.ts"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@noble/curves": "^2.4.0",
+    "@noble/hashes": "^2.4.0",
+    "@openzeppelin/contracts": "^5.6.1",
+    "@scure/base": "^2.4.0",
+    "@tachibtc/tachi-sdk-ts": "^0.3.0",
+    "@tachibtc/taurus-vault-core": "^0.4.1",
+    "@tachibtc/taurus-wallet-aggregator": "^0.4.5",
+    "bitcoinjs-lib": "^7.0.5",
+    "@bloxchain/contracts": "^2.0.0",
+    "@bloxchain/sdk": "^2.0.2",
+    "@tanstack/react-query": "^5.108.6",
     "next": "16.5.0",
+    "openai": "^7.71.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "viem": "^2.58.10",
+    "wagmi": "^3.7.12",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
@@ -21,6 +48,7 @@
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.15",
     "typescript": "^5"
   }
 }

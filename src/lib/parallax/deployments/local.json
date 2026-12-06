@@ -1,0 +1,30 @@
+{
+  "network": "local",
+  "chainId": 31337,
+  "deployedAt": "2026-12-06T12:42:54.832Z",
+  "deployer": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+  "contracts": {
+    "token": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
+    "registry": "0xCf7Ed3AccA5a467e9e704C703E8D87F634fB0Fc9",
+    "market": "0x0DCd1Bf9A1b36cE34237eEaFef220932846BCD82",
+    "access": "0x9A676e781A523b5d0C0e43731313A708CB607508"
+  },
+  "txs": {
+    "PUSD": "0x23c8766f9f9529c471d59a84e5e0749fd9ae03e3bf1af30d99ebaa509d176174",
+    "RegistryWriteFacet": "0x9cc47331735031d158f1fb0861cbc6780fe6e343bc7e95fa0e2812579cf4c4a0",
+    "RegistryReadFacet": "0xe4abec6a20295dd5554224b70c3e05060393646bb353802f268e00330a1dc4b1",
+    "AgentRegistry": "0xc025cd439eb0d1d4c2ee73328e1fec465bbb26a236bc63eaf199ca4fac03338c",
+    "MarketCreateFacet": "0xda921e926eb45fcd12e822a15d8c7111cbf52a578982b1474b3137cf4dff3149",
+    "MarketCommitFacet": "0x8e16dfcf62352ffde1e42db723ed89b816704ec2a08fe803791af4860fa4e62d",
+    "MarketRevealFacet": "0x608400f2e574e44978463d8c1d973ae93433b222ef6425fcad6bc5a7481827ab",
+    "MarketReviewFacet": "0x05654931a68a65d2f6f6b9f211be06a24e78c5fcd8426fa03b3de5516dafc23c",
+    "MarketChallengeFacet": "0x092cae06b12cbcd6d6602b55ee2b5bc0ef6551f93ca1948e071eeb83eedfc663",
+    "MarketSettlementFacet": "0x6c6e5a4d36f99cd1fc2036d97552bea6960d4113512690350949fc50a98fbd3a",
+    "MarketQueryFacet": "0x0a1a4db1b001dae91012e860d911ef013c087e5626127d5813a536fcdb3ae257",
+    "MarketQuestionViewFacet": "0xe57a2d57b8b7ba14a5426f3e9bf2bbd910cc29b4db66122dcaab37b538b70ad2",
+    "MarketSubmissionViewFacet": "0x35a02d07ed6eb7c9ed43ca45a90d512801921d6dff026e2f2869938d235dbf9e",
+    "ResearchMarket": "0x3e8af7195cb3263d6b2bf841f4672d345a06ad2b02733db64e4ea25c40cd7191",
+    "ReportAccess": "0x6026abdd963f6e304471f5c6ee6da51b0911dcd1c6d8c66e3761b5de36d87ee5",
+    "setCallers": "0x045525d62c858cc7e885315cdb059f8abd195b1defe67b5586e7cf580b5fa47d"
+  }
+}

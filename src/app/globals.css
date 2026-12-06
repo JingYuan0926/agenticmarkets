@@ -1,0 +1,129 @@
+@import "tailwindcss";
+
+:root {
+  /* shadcn "Mono" theme */
+  --background: #ffffff;
+  --card: #ffffff;
+  --foreground: #171717;
+  --muted: #737373;
+  --border: #e5e5e5;
+  --accent: #737373;      /* primary background */
+  --accent-fg: #fafafa;   /* primary foreground */
+  --hover: #f5f5f5;       /* secondary background */
+  --yes: #171717;
+  --no: #e7000b;
+  --chart-fill: #c4c4c4;
+  --chart-line: #737373;
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+}
+
+code { font-family: var(--font-geist-mono), monospace; font-size: 0.9em; }
+
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 4px; padding: 16px; }
+.input { background: var(--background); border: 1px solid var(--border); border-radius: 2px; padding: 6px 10px; outline: none; }
+.input:focus { border-color: var(--accent); }
+
+.btn { border: 1px solid var(--border); border-radius: 2px; padding: 6px 12px; font-size: 0.875rem; background: var(--card); cursor: pointer; white-space: nowrap; }
+.btn:hover:not(:disabled) { border-color: var(--accent); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.btn-warn { background: #f59f00; color: #000; border-color: #f59f00; }
+.btn-sm { padding: 3px 8px; font-size: 0.75rem; }
+
+.link { color: var(--accent); text-decoration: none; }
+.link:hover { text-decoration: underline; }
+
+.badge { display: inline-block; border-radius: 999px; padding: 1px 8px; font-size: 0.72rem; font-weight: 600; border: 1px solid var(--border); }
+.badge-ok { background: #2f9e4422; color: #2f9e44; border-color: #2f9e4466; }
+.badge-bad { background: #e0313122; color: #e03131; border-color: #e0313166; }
+.badge-warn { background: #f59f0022; color: #e67700; border-color: #f59f0066; }
+.badge-info { background: #3b5bdb22; color: var(--accent); border-color: #3b5bdb66; }
+
+.kv td { padding: 2px 12px 2px 0; font-size: 0.85rem; vertical-align: top; }
+.kv td:first-child { color: var(--muted); }
+
+.grid-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.grid-table th { text-align: left; color: var(--muted); font-weight: 500; border-bottom: 1px solid var(--border); padding: 6px 8px; }
+.grid-table td { border-bottom: 1px solid var(--border); padding: 6px 8px; vertical-align: top; }
+.grid-table tbody tr { cursor: pointer; }
+.grid-table tbody tr:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.grid-table tr.selected { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+
+/* Parallax motion */
+@keyframes pop-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes toast-in { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+@keyframes pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+.pop-in { animation: pop-in 0.22s ease-out; }
+.toast-in { animation: toast-in 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+.live-dot { display: inline-block; width: 6px; height: 6px; border-radius: 999px; background: currentColor; animation: pulse-dot 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .pop-in, .toast-in, .live-dot { animation: none; } }
+
+/* Live ticker: each update rolls up into the line, the previous one rolls out the top */
+@keyframes roll-in { from { transform: translateY(100%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes roll-out { from { transform: none; opacity: 1; } to { transform: translateY(-100%); opacity: 0; } }
+.roll-in { animation: roll-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.roll-out { animation: roll-out 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; pointer-events: none; }
+@keyframes row-flash { 0% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 10%, transparent); } 100% { box-shadow: 0 0 0 2px transparent; background: transparent; } }
+.row-flash { animation: row-flash 1.6s ease-out; }
+
+.hero {
+  background: var(--hover);
+  border: 1px solid var(--border);
+}
+.hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(var(--border) 1px, transparent 1px), linear-gradient(90deg, var(--border) 1px, transparent 1px);
+  background-size: 32px 32px;
+  mask-image: linear-gradient(90deg, transparent 35%, black 100%);
+}
+.agent-art {
+  background:
+    linear-gradient(var(--border) 1px, transparent 1px) 0 0 / 24px 24px,
+    linear-gradient(90deg, var(--border) 1px, transparent 1px) 0 0 / 24px 24px,
+    var(--hover);
+}
+@media (prefers-reduced-motion: reduce) { .roll-in, .roll-out, .row-flash { animation: none; } .roll-out { display: none; } }
+
+/* Mono dashboard primitives */
+.m-card { background: var(--card); border: 1px solid var(--border); border-radius: 4px; }
+.m-input { background: var(--card); border: 1px solid var(--border); border-radius: 2px; padding: 10px 14px; outline: none; color: var(--foreground); }
+.m-input:focus { border-color: var(--muted); }
+.m-input::placeholder { color: var(--muted); }
+.m-btn-primary { background: var(--accent); color: var(--accent-fg); border-radius: 2px; padding: 10px 14px; font-weight: 600; cursor: pointer; }
+.m-btn-primary:hover:not(:disabled) { filter: brightness(0.9); }
+.m-btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* Ticker strip: two copies of the list scroll left forever; hover pauses */
+@keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.marquee { animation: marquee 60s linear infinite; }
+.marquee:hover { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .marquee { animation: none; } }
+
+/* Illustration motion */
+@keyframes flow { to { stroke-dashoffset: -40; } }
+@keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@keyframes blink { 50% { opacity: 0; } }
+.flow { animation: flow 2.4s linear infinite; }
+.float { animation: float 5s ease-in-out infinite; transform-box: fill-box; }
+.blink { animation: blink 1s steps(1) infinite; }
+@media (prefers-reduced-motion: reduce) { .flow, .float, .blink { animation: none; } }
+
+/* Transaction step progress: an indeterminate bar, never a bare spinner */
+@keyframes tx-progress { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+.tx-progress { animation: tx-progress 1.1s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .tx-progress { animation: none; width: 100%; opacity: 0.4; } }
