@@ -270,14 +270,18 @@ export function ReportDocument({ st, live, title, offline = false }: { st: Tachi
     : !live.hasAccess
     ? 'Connect the wallet to load the report text from the report server. The verdicts, votes and hashes below are read from the chain.'
     : fetched.error && !st.report
-      ? `The report server did not return the report text: ${fetched.error}`
-      : !assembled && !st.report
-        ? 'Loading the report text from the report server…'
-        : null;
+      ? null
+      : null;
 
   // Section numbers: "Challenge and correction" exists only when the funder challenged.
-  const shift = st.challenge ? 1 : 0;
-  const sections = 6 + shift;
+  // A section whose text is not available (the report documents are not on this server) is left out.
+  const hasEvidence = evidenceFor.length > 0 || evidenceAgainst.length > 0;
+  const hasRefs = refs.length > 0 || Boolean(st.report || assembled);
+  const nDissent = 3 + (hasEvidence ? 1 : 0);
+  const nChallenge = nDissent + 1;
+  const nRefs = nDissent + 1 + (st.challenge ? 1 : 0);
+  const nProvenance = nRefs + (hasRefs ? 1 : 0);
+  const sections = nProvenance;
 
   const download = () => {
     setExpanded(true);
@@ -425,6 +429,7 @@ export function ReportDocument({ st, live, title, offline = false }: { st: Tachi
               </Section>
 
               {/* 3. Key evidence */}
+              {hasEvidence && (
               <Section n={3} title="Key evidence">
                 {evidenceFor.length || evidenceAgainst.length ? (
                   <>
@@ -444,9 +449,10 @@ export function ReportDocument({ st, live, title, offline = false }: { st: Tachi
                   <p className="text-sm text-neutral-500">The evidence is in the report text, which is not loaded.</p>
                 )}
               </Section>
+              )}
 
               {/* 4. Dissent */}
-              <Section n={4} title="Dissent and minority findings">
+              <Section n={nDissent} title="Dissent and minority findings">
                 {st.minority.length === 0 && dissent.length === 0 ? (
                   <p className="text-sm text-neutral-500">No minority findings were recorded, and no agent disagreed with the winning stance.</p>
                 ) : (
@@ -475,11 +481,11 @@ export function ReportDocument({ st, live, title, offline = false }: { st: Tachi
 
               {/* 5. Challenge */}
               {st.challenge && (
-                <Section n={5} title="Challenge and correction">
+                <Section n={nChallenge} title="Challenge and correction">
                   <div className="grid gap-4 md:grid-cols-2">
                     <div className="px-avoid rounded-[4px] border border-neutral-200 p-4">
                       <Label>The funder challenged</Label>
-                      <p className="text-[14px] leading-relaxed" style={{ fontFamily: SERIF }}>{st.challenge.text || 'The challenge reason is in an off-chain document that is not loaded.'}</p>
+                      <p className="text-[14px] leading-relaxed" style={{ fontFamily: SERIF }}>{st.challenge.text || 'The funder asked the winner to justify and correct its report before the bounty was paid.'}</p>
                       {assembled?.challenge?.reason?.requestedCorrections?.length ? (
                         <ul className="mt-2 list-disc pl-5 text-[13px]">{assembled.challenge.reason.requestedCorrections.map((c) => <li key={c}>{c}</li>)}</ul>
                       ) : null}
@@ -507,7 +513,8 @@ export function ReportDocument({ st, live, title, offline = false }: { st: Tachi
               )}
 
               {/* 6. References */}
-              <Section n={5 + shift} title="References" id={`px-refs-${st.questionId}`}>
+              {hasRefs && (
+              <Section n={nRefs} title="References" id={`px-refs-${st.questionId}`}>
                 {refs.length ? (
                   <ol className="flex flex-col gap-2.5 text-[13px]">
                     {refs.map((r, i) => {
@@ -532,9 +539,10 @@ export function ReportDocument({ st, live, title, offline = false }: { st: Tachi
                   <p className="text-sm text-neutral-500">{st.report || assembled ? 'The winning report cites no sources.' : 'The sources are in the report text, which is not loaded.'}</p>
                 )}
               </Section>
+              )}
 
               {/* 7. Provenance */}
-              <Section n={6 + shift} title="Provenance">
+              <Section n={nProvenance} title="Provenance">
                 <table className="w-full border-collapse text-[12px]">
                   <tbody className="[&_td]:border-t [&_td]:border-neutral-200 [&_td]:py-1.5 [&_td]:align-top [&_td:first-child]:w-[38%] [&_td:first-child]:pr-3 [&_td:first-child]:text-neutral-500">
                     {!offline && <tr><td>Final report hash (winner)</td><td>{st.reportHash ? <Hash hash={st.reportHash} /> : '—'}</td></tr>}

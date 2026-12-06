@@ -19,7 +19,7 @@ import { agentSkillFor } from '@/lib/parallax/agent-skill';
 
 // Demo recording only: question #2 on signet is shown as the "complete report" example, so its
 // report is always open (no Buy button). Every other finalized question starts locked.
-const ALWAYS_OPEN = new Set(['signet:2']);
+const ALWAYS_OPEN = new Set<string>();
 
 type Tab = 'overview' | 'swarm' | 'record';
 const TABS: { k: Tab; label: string }[] = [
