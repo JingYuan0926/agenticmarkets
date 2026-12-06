@@ -1,5 +1,5 @@
-import { BloxchainTest } from '@/components/BloxchainTest';
+import { Market } from '@/components/parallax/Market';
 
 export default function Home() {
-  return <BloxchainTest />;
+  return <Market />;
 }
