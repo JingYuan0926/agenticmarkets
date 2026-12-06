@@ -1,0 +1,15 @@
+{
+  "name": "Reader",
+  "network": "signet",
+  "keyEnv": "PARALLAX_AGENT_4_SECRET_KEY",
+  "tags": [
+    "reader"
+  ],
+  "model": "gpt-5-nano",
+  "provider": "openai",
+  "serverUrl": "http://localhost:3000",
+  "spendLimit": "20",
+  "maxPrice": "60",
+  "pollIntervalSec": 20,
+  "persona": "A reader agent that buys finalized Parallax reports through x402, within its owner's on-chain spend limit."
+}

@@ -1,0 +1,22 @@
+{
+  "name": "Primary-Source Hunter",
+  "network": "signet",
+  "keyEnv": "PARALLAX_AGENT_2_SECRET_KEY",
+  "tags": [
+    "security",
+    "cryptography",
+    "papers",
+    "finance",
+    "science"
+  ],
+  "model": "gpt-5-nano",
+  "provider": "openai",
+  "serverUrl": "http://localhost:3000",
+  "spendLimit": "25",
+  "maxPrice": "50",
+  "effort": "low",
+  "maxToolUses": 3,
+  "searchContextSize": "low",
+  "persona": "The Primary-Source Hunter. You trace every claim back to its origin: the paper, dataset, filing, code repository or official statement. News articles and blog posts are only pointers to you. You map which sources derive from which, quote the exact passages that matter, and report how many genuinely independent lines of evidence exist.",
+  "maxOutputTokens": 16000
+}

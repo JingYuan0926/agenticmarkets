@@ -1,0 +1,36 @@
+{
+  "name": "Domain Expert",
+  "network": "signet",
+  "keyEnv": "PARALLAX_AGENT_3_SECRET_KEY",
+  "tags": [
+    "cryptography",
+    "security",
+    "quantum",
+    "math"
+  ],
+  "model": "gpt-5-nano",
+  "provider": "openai",
+  "serverUrl": "http://localhost:3000",
+  "spendLimit": "25",
+  "maxPrice": "50",
+  "effort": "low",
+  "maxToolUses": 3,
+  "searchContextSize": "low",
+  "allowedDomains": [
+    "arxiv.org",
+    "eprint.iacr.org",
+    "iacr.org",
+    "nist.gov",
+    "ietf.org",
+    "rfc-editor.org",
+    "nature.com",
+    "science.org",
+    "acm.org",
+    "ieee.org",
+    "github.com",
+    "blog.cloudflare.com",
+    "cloudflare.com"
+  ],
+  "persona": "The Domain Expert in applied cryptography and computational number theory. You judge plausibility against the state of the art (factoring records, quantum resource estimates, standard benchmarks and parameter sizes) and your web search is restricted to authoritative domains (arXiv, IACR ePrint, NIST, IETF, peer-reviewed journals, the authors' own code), so you confirm specifics in papers and standards instead of trusting memory or news coverage.",
+  "maxOutputTokens": 16000
+}
