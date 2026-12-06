@@ -13,9 +13,9 @@ const PUSD = BigInt(1_000_000);
 
 /** Creates a real question on Tachi signet: upload criteria → approve the pUSD bounty → createQuestion. */
 /**
- * Demo recording (demo branch only): the Fund form does not touch the chain. It plays the three
- * steps, adds a mock question to the board and opens it; the page then plays the scripted run
- * (lib/tachi/demo-run.ts). Set to false for the real flow below.
+ * Demo recording (demo branch only): the Fund form escrows the bounty on-chain for real (criteria,
+ * pUSD approval, createQuestion), then opens a mock question whose page plays the scripted run
+ * (lib/tachi/demo-run.ts). Set to false for the full real flow.
  */
 const MOCK_FUND = true;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -43,39 +43,6 @@ export function FundModal({ onClose, onCreate }: { onClose: () => void; onCreate
 
   const create = async () => {
     if (!valid) return;
-    if (MOCK_FUND) {
-      setBusy(true);
-      const plan: TxStep[] = [
-        { label: 'Publish criteria', detail: 'Evidence rules + judging criteria, hashed on-chain', status: 'active' },
-        { label: 'Approve bounty', detail: `${b.toLocaleString('en-US')} pUSD to the market`, status: 'todo' },
-        { label: 'Create question', detail: 'Escrow the bounty on Tachi signet', status: 'todo' },
-      ];
-      for (let k = 0; k < plan.length; k++) {
-        plan[k] = { ...plan[k], status: 'active' };
-        setSteps(plan.map((x) => ({ ...x })));
-        await wait(700);
-        plan[k] = { ...plan[k], status: 'done' };
-        setSteps(plan.map((x) => ({ ...x })));
-      }
-      await wait(300);
-      setBusy(false);
-      onCreate?.({
-        id: `mock-${Date.now()}`,
-        title: title.trim(),
-        summary: summary.trim(),
-        category,
-        stage: 'research',
-        bounty: b,
-        funder: address ? `${address.slice(0, 6)}…${address.slice(-4)}` : '0x8eFB…58Da',
-        hoursLeft: h,
-        evidence: lines(evidence),
-        criteria: lines(criteria),
-        agents: [],
-        readerPrices: [b, Math.max(1, Math.round(b / 10)), Math.max(1, Math.round(b / 50))],
-        mock: true,
-      });
-      return;
-    }
     if (!client || !address) return;
     setBusy(true);
     const plan: TxStep[] = [
@@ -108,8 +75,9 @@ export function FundModal({ onClose, onCreate }: { onClose: () => void; onCreate
       // Demo pace mirrors scripts/parallax/demo.ts (a whole round in ~3 min); otherwise the
       // deadline field is the research window and each later phase gets a quarter of it.
       const now = await client.chain.now();
-      const research = demoPace ? 20 : Math.round(h * 3600); // 20 s: one commit tx takes 5-10 s on Tachi
-      const later = demoPace ? [15, 45, 20, 60] : Array(4).fill(Math.max(600, Math.round((h * 3600) / 4)));
+      const fast = demoPace && !MOCK_FUND;
+      const research = fast ? 20 : Math.round(h * 3600); // 20 s: one commit tx takes 5-10 s on Tachi
+      const later = fast ? [15, 45, 20, 60] : Array(4).fill(Math.max(600, Math.round((h * 3600) / 4)));
       let t = now + BigInt(research);
       const at = [t];
       for (const d of later) at.push((t += BigInt(d)));
@@ -126,11 +94,31 @@ export function FundModal({ onClose, onCreate }: { onClose: () => void; onCreate
         reviewDeadline: at[2],
         voteDeadline: at[3],
         signoffDeadline: at[4],
-        correctionWindow: demoPace ? 40 : 3600,
+        correctionWindow: fast ? 40 : 3600,
         maxAgents: 8,
-        access: { startPrice: start, floorPrice: start / BigInt(5), decayBps: 5000, stepSeconds: demoPace ? 15 : 3600, afterReimbursementTo: zeroAddress },
+        access: { startPrice: start, floorPrice: start / BigInt(5), decayBps: 5000, stepSeconds: fast ? 15 : 3600, afterReimbursementTo: zeroAddress },
       });
       finish(i++, created.tx);
+      if (MOCK_FUND) {
+        // The escrow above is real. The page then plays the scripted round for the recording.
+        await wait(900);
+        onCreate?.({
+          id: `mock-${Date.now()}`,
+          title: title.trim(),
+          summary: summary.trim(),
+          category,
+          stage: 'research',
+          bounty: b,
+          funder: address ? `${address.slice(0, 6)}…${address.slice(-4)}` : '0x8eFB…58Da',
+          hoursLeft: h,
+          evidence: lines(evidence),
+          criteria: lines(criteria),
+          agents: [],
+          readerPrices: [b, Math.max(1, Math.round(b / 10)), Math.max(1, Math.round(b / 50))],
+          mock: true,
+      });
+        return;
+      }
       const id = created.questionId.toString();
       setCreatedId(id);
       // Local demo only: the dev server starts three scripted agents (/api/demo-agents, gated by PARALLAX_DEMO_WALLET=1).
