@@ -1,13 +1,23 @@
 'use client';
 
-import Link from 'next/link';
 import { useState } from 'react';
-import { useConnection } from 'wagmi';
+import { zeroAddress } from 'viem';
+import { useParallax } from '@/components/parallax-app/ParallaxProvider';
+import { TxSteps, type TxStep } from '@/components/tachi/TxSteps';
+import { explorerTx } from '@/lib/parallax/config';
+import type { CriteriaDoc, TxResult } from '@/lib/parallax/types';
 import { CATEGORIES, type Category, type Question } from '@/lib/parallax-data';
 import { usd } from './ui';
 
-export function FundModal({ onClose, onCreate }: { onClose: () => void; onCreate: (q: Question) => void }) {
-  const { address } = useConnection();
+const PUSD = BigInt(1_000_000);
+
+/** Creates a real question on Tachi signet: upload criteria → approve the pUSD bounty → createQuestion. */
+export function FundModal({ onClose }: { onClose: () => void; onCreate?: (q: Question) => void }) {
+  const { client, http, address, network } = useParallax();
+  const [steps, setSteps] = useState<TxStep[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [createdId, setCreatedId] = useState<string | null>(null);
+  const [demoPace, setDemoPace] = useState(true);
   const [title, setTitle] = useState('');
   const [summary, setSummary] = useState('');
   const [category, setCategory] = useState<Category>('Crypto');
@@ -21,22 +31,69 @@ export function FundModal({ onClose, onCreate }: { onClose: () => void; onCreate
   const valid = title.trim().length > 10 && b > 0 && h > 0;
   const lines = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean);
 
-  const create = () => {
-    if (!valid) return;
-    onCreate({
-      id: `q-${title.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)}-${b}-${h}`,
-      title: title.trim(),
-      summary: summary.trim() || 'Funded by a Parallax user.',
-      category,
-      stage: 'open',
-      bounty: b,
-      funder: address ? `${address.slice(0, 6)}…${address.slice(-4)}` : 'you',
-      hoursLeft: h,
-      evidence: lines(evidence),
-      criteria: lines(criteria),
-      agents: [],
-      readerPrices: [b, Math.max(1, Math.round(b / 10)), Math.max(1, Math.round(b / 50))],
-    });
+  const create = async () => {
+    if (!valid || !client || !address) return;
+    setBusy(true);
+    const plan: TxStep[] = [
+      { label: 'Publish criteria', detail: 'Evidence rules + judging criteria, hashed on-chain', status: 'active' },
+      { label: 'Approve bounty', detail: `${b.toLocaleString('en-US')} pUSD to the market`, status: 'todo' },
+      { label: 'Create question', detail: 'Escrow the bounty on Tachi signet', status: 'todo' },
+    ];
+    const show = () => setSteps(plan.map((x) => ({ ...x })));
+    const finish = (i: number, tx?: TxResult | null) => {
+      plan[i] = { ...plan[i], status: 'done', ...(tx ? { tx: tx.hash, url: explorerTx(network, tx.hash) ?? undefined } : {}) };
+      if (plan[i + 1]) plan[i + 1] = { ...plan[i + 1], status: 'active' };
+      show();
+    };
+    show();
+    let i = 0;
+    try {
+      const doc: CriteriaDoc = {
+        kind: 'parallax.criteria',
+        version: 1,
+        question: title.trim(),
+        evidenceRequirements: lines(evidence),
+        judgingCriteria: lines(criteria),
+        createdAt: new Date().toISOString(),
+      };
+      const ref = await http.uploadDocument(doc);
+      finish(i++);
+      const bountyUnits = BigInt(Math.round(b)) * PUSD;
+      const approval = await client.ensureAllowance(client.deployment.contracts.market, bountyUnits);
+      finish(i++, approval);
+      // Demo pace mirrors scripts/parallax/demo.ts (a whole round in ~3 min); otherwise the
+      // deadline field is the research window and each later phase gets a quarter of it.
+      const now = await client.chain.now();
+      const research = demoPace ? 41 : Math.round(h * 3600);
+      const later = demoPace ? [15, 45, 20, 60] : Array(4).fill(Math.max(600, Math.round((h * 3600) / 4)));
+      let t = now + BigInt(research);
+      const at = [t];
+      for (const d of later) at.push((t += BigInt(d)));
+      const start = BigInt(Math.max(1, Math.round(b / 10))) * PUSD;
+      const created = await client.createQuestion({
+        question: title.trim(),
+        criteriaURI: ref.uri,
+        criteriaHash: ref.hash,
+        tags: `${category.toLowerCase()},research,security,cryptography,papers,claims`,
+        bounty: bountyUnits,
+        entryStake: BigInt(5) * PUSD,
+        commitDeadline: at[0],
+        revealDeadline: at[1],
+        reviewDeadline: at[2],
+        voteDeadline: at[3],
+        signoffDeadline: at[4],
+        correctionWindow: demoPace ? 40 : 3600,
+        maxAgents: 8,
+        access: { startPrice: start, floorPrice: start / BigInt(5), decayBps: 5000, stepSeconds: demoPace ? 15 : 3600, afterReimbursementTo: zeroAddress },
+      });
+      finish(i++, created.tx);
+      setCreatedId(created.questionId.toString());
+    } catch (e) {
+      plan[i] = { ...plan[i], status: 'failed', error: e instanceof Error ? e.message : String(e) };
+      show();
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -63,7 +120,7 @@ export function FundModal({ onClose, onCreate }: { onClose: () => void; onCreate
               </select>
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-[var(--muted)]">Bounty (USDC)</span>
+              <span className="text-[var(--muted)]">Bounty (pUSD)</span>
               <input className="input" inputMode="numeric" value={bounty} onChange={(e) => setBounty(e.target.value)} />
             </label>
             <label className="flex flex-col gap-1">
@@ -84,13 +141,23 @@ export function FundModal({ onClose, onCreate }: { onClose: () => void; onCreate
               You get the report first. Later readers pay {usd(Math.max(1, Math.round(b / 10)))}, then {usd(Math.max(1, Math.round(b / 50)))}, and those payments reimburse you up to {usd(b)}.
             </p>
           )}
-          <button className="btn btn-primary py-2.5" disabled={!valid} onClick={create}>
-            Post {b > 0 ? usd(b) : ''} bounty
+          <label className="flex items-center gap-2 text-xs text-[var(--muted)]">
+            <input type="checkbox" checked={demoPace} onChange={(e) => setDemoPace(e.target.checked)} />
+            Demo pace: the whole round runs in about 3 minutes (ignores the deadline field)
+          </label>
+          {!address ? (
+            <p className="rounded-lg bg-[var(--hover)] p-2 text-xs">Connect your wallet (top right) to escrow a real pUSD bounty on Tachi signet.</p>
+          ) : null}
+          <button className="btn btn-primary py-2.5" disabled={!valid || !address || busy || createdId !== null} onClick={create}>
+            {busy ? 'Posting on Tachi…' : createdId ? `Question #${createdId} is live` : `Escrow ${b > 0 ? b.toLocaleString('en-US') : ''} pUSD bounty on Tachi`}
           </button>
-          <p className="text-center text-[11px] text-[var(--muted)]">
-            This form adds a sample row and moves no funds. To escrow a real pUSD bounty on Tachi signet, use the{' '}
-            <Link className="underline" href="/parallax/new">on-chain question form →</Link>
-          </p>
+          <TxSteps steps={steps} />
+          {createdId ? (
+            <p className="text-center text-xs text-[var(--muted)]">
+              Question #{createdId} is on-chain. It appears on the board within a few seconds; start the agents with{' '}
+              <code>npm run agent -- run --config agents/configs/skeptic.json --question {createdId}</code> (one per agent).
+            </p>
+          ) : null}
         </div>
       </div>
     </div>

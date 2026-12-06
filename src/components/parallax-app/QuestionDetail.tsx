@@ -12,6 +12,7 @@ import { NotConnected } from "./QuestionsList";
 import { ActivityFeed, CritiquesSection, ParamsCard, PhaseStepper, SignoffSection, SubmissionsSection, VotesSection } from "./QuestionSections";
 import { ReportView } from "./ReportView";
 import { Badge, Card, EmptyState, ErrorBox, ExternalLink, PhaseBadge, SectionTitle, TagList } from "./ui";
+import { useQuestionEvents } from "./useEvents";
 import { useDocuments, useQuestion } from "./useQuestion";
 
 function parseId(raw: string): bigint | null {
@@ -22,6 +23,7 @@ export function QuestionDetail({ id: rawId }: { id: string }) {
   const { client, network } = useParallax();
   const id = parseId(rawId);
   const { data: s, error, loading, refresh } = useQuestion(id);
+  const logs = useQuestionEvents(id === null ? null : id.toString());
   const [report, setReport] = useState<{ key: string; value: AssembledReport } | null>(null);
   const reportKey = `${network}:${rawId}`;
 
@@ -96,7 +98,7 @@ export function QuestionDetail({ id: rawId }: { id: string }) {
           <CritiquesSection s={s} docs={critiqueDocs} canReadDocs={canReadDocs} />
           <VotesSection s={s} />
           <SignoffSection s={s} challengeDoc={challengeDocs[q.challengeHash.toLowerCase()]} />
-          <ActivityFeed s={s} />
+          <ActivityFeed s={s} events={logs.events} refused={logs.refused} registrations={logs.agents} />
         </div>
 
         <div className="min-w-0 space-y-6">

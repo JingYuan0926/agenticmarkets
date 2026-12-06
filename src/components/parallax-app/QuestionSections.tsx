@@ -1,11 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import { explorerTx } from "@/lib/parallax/config";
+import { describeEvent, type ParallaxEvent, type RefusedPurchase } from "@/lib/parallax/events";
 import { Phase, type ChallengeDoc, type CritiqueDoc, type SubmissionReport } from "@/lib/parallax/types";
 import { Countdown } from "./Countdown";
 import { formatBps, formatDuration, formatPusd, formatTimestamp, shortHex } from "./format";
 import { useParallax } from "./ParallaxProvider";
-import { Badge, Button, Card, EmptyState, ErrorBox, Meter, SectionTitle } from "./ui";
+import { Badge, Button, Card, EmptyState, ErrorBox, ExternalLink, Meter, SectionTitle } from "./ui";
 import type { DocState, QuestionState } from "./useQuestion";
 
 export function agentLabel(s: QuestionState, index: number): string {
@@ -296,7 +298,76 @@ export function SignoffSection({ s, challengeDoc }: { s: QuestionState; challeng
 
 // ── activity feed ─────────────────────────────────────────────────────────────
 
-export function ActivityFeed({ s }: { s: QuestionState }) {
+const EVENT_TONE: Partial<Record<ParallaxEvent["kind"], string>> = {
+  Committed: "text-sky-300",
+  Revealed: "text-violet-300",
+  Revised: "text-violet-300",
+  Critiqued: "text-yellow-200",
+  Voted: "text-zinc-300",
+  Challenged: "text-yellow-300",
+  ChallengeResponded: "text-violet-300",
+  Finalized: "text-emerald-300",
+  AccessPurchased: "text-emerald-300",
+  StakeReturned: "text-zinc-400",
+  Cancelled: "text-zinc-400",
+};
+
+/**
+ * Activity, newest first. With the event logs (`events`, from useQuestionEvents) every line links its
+ * transaction on the explorer; without them it falls back to the timestamps in the contract views.
+ */
+export function ActivityFeed({
+  s,
+  events,
+  refused = [],
+  registrations,
+}: {
+  s: QuestionState;
+  events?: ParallaxEvent[] | null;
+  refused?: RefusedPurchase[];
+  /** agentId → AgentRegistered event, to name agents that are not participants (e.g. reader agents). */
+  registrations?: Map<string, ParallaxEvent>;
+}) {
+  const { network } = useParallax();
+  if (events && events.length > 0) {
+    const agentName = (id: string | undefined) => (id ? (s.agents[id]?.name ?? registrations?.get(id)?.name ?? `agent ${id}`) : "?");
+    const names = {
+      index: (i: number | undefined) => (i === undefined ? "?" : agentLabel(s, i)),
+      agent: agentName,
+      address: (a: string | undefined) => (a && a.toLowerCase() === s.q.funder.toLowerCase() ? "the funder" : a ? shortHex(a) : "?"),
+    };
+    const rows = [
+      ...events.map((e) => ({ key: `${e.txHash}:${e.logIndex}`, height: e.height, time: e.time ?? 0, text: describeEvent(e, names), tone: EVENT_TONE[e.kind] ?? "text-zinc-300", tx: e.txHash })),
+      ...refused.map((r) => ({
+        key: `refused-${r.txHash}`,
+        height: r.height,
+        time: r.time ?? 0,
+        text: `${r.agentId ? agentName(r.agentId) : shortHex(r.buyer)} tried to buy the report: reverted with ${r.error}${r.price !== undefined ? ` (price ${formatPusd(r.price)}${r.limit !== undefined ? `, limit ${formatPusd(r.limit)}` : ""})` : ""}`,
+        tone: "text-red-300",
+        tx: r.txHash,
+      })),
+    ].sort((a, b) => b.height - a.height);
+    return (
+      <section>
+        <SectionTitle aside="from the contracts' event logs">Activity</SectionTitle>
+        <ol className="space-y-1.5 border-l border-zinc-800 pl-4">
+          {rows.map((it) => {
+            const href = explorerTx(network, it.tx);
+            return (
+              <li key={it.key} className="text-sm">
+                <span className="mr-2 font-mono text-[11px] text-zinc-600">{formatTimestamp(it.time)}</span>
+                <span className={it.tone}>{it.text}</span>
+                <span className="ml-2 font-mono text-[11px]">
+                  {href ? <ExternalLink href={href}>{shortHex(it.tx, 8, 6)}</ExternalLink> : <span className="text-zinc-500">{shortHex(it.tx, 8, 6)}</span>}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+    );
+  }
+
   const items: { at: bigint; text: string; tone: string }[] = [
     { at: s.q.createdAt, text: `Question created; ${formatPusd(s.q.params.bounty)} escrowed`, tone: "text-zinc-300" },
   ];

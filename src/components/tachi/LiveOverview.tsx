@@ -2,8 +2,8 @@
 
 import Link from 'next/link';
 import type { Question } from '@/lib/parallax-data';
-import { explorerAddress, explorerContract, getDeployment } from '@/lib/parallax/config';
-import { AgentChip, fmtAmt, fmtClock } from './bits';
+import { explorerAddress, explorerContract, explorerTx, getDeployment } from '@/lib/parallax/config';
+import { AgentChip, HashLink, fmtAmt, fmtClock } from './bits';
 
 /** Small pill marking a row or page as read from the chain. */
 export function LiveChip({ network }: { network: string }) {
@@ -22,7 +22,15 @@ export function LiveOverview({ q, left }: { q: Question; left: number | null }) 
   const live = q.live!;
   const deployment = getDeployment(live.network);
   const funderUrl = explorerAddress(live.network, live.funderAddress);
-  const marketUrl = deployment ? explorerContract(live.network, deployment.contracts.market) : null;
+  // The four contracts, with the tx that deployed each (router deploys for the registry and market).
+  const contracts = deployment
+    ? ([
+        ['pUSD (test token)', deployment.contracts.token, deployment.txs.PUSD],
+        ['AgentRegistry', deployment.contracts.registry, deployment.txs.AgentRegistry],
+        ['ResearchMarket', deployment.contracts.market, deployment.txs.ResearchMarket],
+        ['ReportAccess', deployment.contracts.access, deployment.txs.ReportAccess],
+      ] as const)
+    : [];
   const revealed = q.agents.filter((a) => a.status !== 'researching').length;
   const facts: [string, string][] = [
     ['Bounty', fmtAmt(q.bounty, 'pUSD')],
@@ -111,8 +119,22 @@ export function LiveOverview({ q, left }: { q: Question; left: number | null }) 
 
         <section className="m-card flex flex-col gap-2 p-6 text-sm sm:p-8">
           <h2 className="mb-2 text-xl font-semibold">On-chain</h2>
-          {marketUrl && <a className="underline-offset-2 hover:underline" href={marketUrl} target="_blank" rel="noreferrer">ResearchMarket contract on the explorer ↗</a>}
-          <Link className="underline-offset-2 hover:underline" href={`/parallax/q/${live.questionId}`}>This question in the functional UI →</Link>
+          {contracts.length > 0 && (
+            <ul className="mb-2 flex flex-col gap-1.5">
+              {contracts.map(([name, address, tx]) => {
+                const url = explorerContract(live.network, address);
+                const txHref = tx ? explorerTx(live.network, tx) : null;
+                return (
+                  <li key={name} className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                    <span className="min-w-36 font-medium">{name}</span>
+                    {url ? <HashLink hash={address} href={url} /> : <HashLink hash={address} tx={false} />}
+                    {tx && txHref && <HashLink hash={tx} href={txHref} label="deploy tx" />}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <p className="text-xs text-[var(--muted)]">Every step of this question, with its transaction, is listed under <b>On-chain record</b> below.</p>
           <Link className="underline-offset-2 hover:underline" href="/playground">Tachi playground (create a key, get sats, mint pUSD) →</Link>
         </section>
       </div>

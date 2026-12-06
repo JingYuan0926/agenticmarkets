@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ConnectWallet } from '@/components/ConnectWallet';
+import { TachiConnect } from '@/components/TachiConnect';
 import {
   CATEGORIES,
   INCOMING,
@@ -217,7 +217,7 @@ export function Market() {
             <button className="hidden text-sm font-medium text-[var(--muted)] hover:text-[var(--foreground)] sm:block" onClick={() => setFunding(true)}>
               Fund a question <span className="ml-0.5 inline-block h-1.5 w-1.5 rounded-full bg-[var(--accent)] align-middle" />
             </button>
-            <ConnectWallet />
+            <TachiConnect />
           </div>
         </div>
 

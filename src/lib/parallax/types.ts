@@ -25,6 +25,8 @@ export interface Deployment {
   };
   /** Deploy tx hashes, for explorer links in the README. */
   txs: Record<string, Hex>;
+  /** A block height at or before the first deploy tx; event scans start here (absent = 0). */
+  startHeight?: number;
 }
 
 // ── on-chain structs (mirrors of IParallax.sol) ───────────────────────────────

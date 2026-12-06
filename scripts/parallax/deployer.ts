@@ -12,6 +12,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { encodeDeployData, encodeFunctionData, type Abi, type Address, type Hex } from "viem";
 import { accessAbi, marketAbi, registryAbi } from "../../src/lib/parallax/abi";
+import { latestHeight } from "../../src/lib/parallax/events";
 import type { ChainClient, Deployment, TxResult } from "../../src/lib/parallax/types";
 
 export const REPO_ROOT = path.resolve(__dirname, "../..");
@@ -186,6 +187,10 @@ export async function deployParallax(chain: ChainClient, opts: DeployOptions = {
   const order = deployOrder();
   if (chain.network === "signet") assertDeployableOnTachi(order);
 
+  // Event scans (src/lib/parallax/events.ts) start at a height at or before the first deploy tx.
+  // Local anvil chains are short, so they scan from 0.
+  const startHeight = chain.network === "signet" ? await latestHeight("signet").catch(() => undefined) : 0;
+
   const deployed = new Map<string, Address>();
   const txs: Record<string, Hex> = {};
   for (const name of order) txs[name] = (await deployContract(chain, name, deployed, log)).hash;
@@ -225,5 +230,6 @@ export async function deployParallax(chain: ChainClient, opts: DeployOptions = {
     deployer: chain.address,
     contracts: { token, registry, market, access },
     txs,
+    ...(startHeight !== undefined ? { startHeight } : {}),
   };
 }

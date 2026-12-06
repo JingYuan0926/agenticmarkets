@@ -46,20 +46,21 @@ The alias `@/*` maps to `./src/*`. `agents/**` use the alias; `scripts/parallax/
 ### UI
 
 - `src/lib/tachi/view-types.ts` `TachiState`, the view model read by `src/components/tachi/*` (`TachiWorkflow`, `PhaseStepper`, `SwarmTimeline`, `ActionPanel`, `ReportView`, `TxSteps`, `bits`). It has two feeds: `demo-run.ts` (scripted mock, used for sample bounties) and the live chain feed below.
-- `src/components/parallax/` the designed market board: `Market`, `BountyDetail`, `FundModal`, `art`, `avatars`, `ui`. Board rows are the live on-chain questions (tagged "Live on Tachi signet", listed first) plus sample bounties from `src/lib/parallax-data.ts` (tagged "Sample") with simulated activity from `src/lib/parallax-live.ts`; photo credits in `src/lib/parallax-photos.ts`.
-- `src/components/parallax-app/` the functional UI on live chain data: `ParallaxProvider`/`useParallax` (network, key in localStorage, client), `useQuestion` → `QuestionState`, `TxFlow`/`useTxFlow`, `QuestionsList`, `QuestionDetail`, `QuestionActions`, `NewQuestionForm`, `AgentsDirectory`, `ReportView`, `PriceSchedule`.
+- `src/components/parallax/` the designed market board, the main demo UI where everything happens on one page: `Market`, `BountyDetail`, `FundModal` (creates a real question on signet: upload criteria → approve pUSD → `createQuestion`, with a "Demo pace" toggle for a ~3-minute round), `art`, `avatars`, `ui`. Board rows are the live on-chain questions (tagged "Live on Tachi signet", listed first) plus sample bounties from `src/lib/parallax-data.ts` (tagged "Sample") with simulated activity from `src/lib/parallax-live.ts`; photo credits in `src/lib/parallax-photos.ts`.
+- `src/components/parallax-app/` the older functional UI on live chain data (still served at `/parallax/*`, not linked from the board): `ParallaxProvider`/`useParallax` (network, key in localStorage, client), `useQuestion` → `QuestionState`, `TxFlow`/`useTxFlow`, `QuestionsList`, `QuestionDetail`, `QuestionActions`, `NewQuestionForm`, `AgentsDirectory`, `ReportView`, `PriceSchedule`.
 - `src/components/BloxchainTest.tsx`, `ConnectWallet.tsx`, `src/lib/bloxchain.ts`, `src/app/providers.tsx` (wagmi + react-query): a separate Base Sepolia test bench, unrelated to Tachi.
-- Live feed for the designed UI: `src/lib/tachi/live-adapter.ts` (pure mapping: `toTachiState(QuestionState, docs)` and `toBoardQuestion`), `src/lib/tachi/use-live-run.ts` (`useLiveRun` = `useQuestion` + adapter + real approve/challenge/finalize/x402 buy flows; `useLiveQuestions` = on-chain questions as board rows), `src/components/tachi/LiveOverview.tsx` (overview tab for a live question). It reuses `ParallaxProvider`, `useQuestion` and `useTxFlow` from `parallax-app/`. Contract views expose no tx hashes, so live `tx` fields are empty strings and `HashLink` renders nothing for them; never fill them with placeholders.
-- Signing key in the browser: both UIs use the key saved by `/playground` (`localStorage["tachi.secretKey"]`). Without it every page is read-only.
+- Live feed for the designed UI: `src/lib/tachi/live-adapter.ts` (pure mapping: `toTachiState(QuestionState, docs)` and `toBoardQuestion`), `src/lib/tachi/use-live-run.ts` (`useLiveRun` = `useQuestion` + adapter + real approve/challenge/finalize/x402 buy flows; `useLiveQuestions` = on-chain questions as board rows), `src/components/tachi/LiveOverview.tsx` (overview tab for a live question). It reuses `ParallaxProvider`, `useQuestion` and `useTxFlow` from `parallax-app/`. Contract views expose no tx hashes; they come from the event logs: `src/lib/parallax/events.ts` (browser-safe: `fetchDeploymentEvents` / `fetchQuestionEvents` page the daemon's `tachi_evmLogs` from `deployment.startHeight` in 2000-block windows, cached and incremental; `fetchRefusedPurchases` finds reverted `ReportAccess.buy` calls through the buyers' tx listing) and `parallax-app/useEvents.ts` (`useQuestionEvents`). `src/components/tachi/OnChainRecord.tsx` lists every step with its explorer link under the live Overview tab; `/parallax/q/[id]`'s Activity feed links them too. A `tx` with no matching log stays an empty string and `HashLink` renders nothing; never fill it with placeholders.
+- Signing key in the browser: every page uses `localStorage["tachi.secretKey"]`. Set it with **Connect wallet** on the board (`src/components/TachiConnect.tsx`), which loads `TACHI_TEST_SECRET_KEY` from `/api/dev-wallet` (`src/app/api/dev-wallet/route.ts`). That route answers only when `PARALLAX_DEMO_WALLET=1` and the request comes from localhost: a local demo convenience, never enable it on a deployed server. `/playground` can also create or import a key. Without a key every page is read-only. `ConnectWallet.tsx` (wagmi) is only used by `/bloxchain-test`.
 
 ### Routes (`src/app/`)
 
 | Route | What |
 |---|---|
-| `/` | Designed market board (`Market`): live signet questions + sample bounties; opening a live one runs the Tachi workflow on chain data |
-| `/parallax`, `/parallax/new`, `/parallax/q/[id]`, `/parallax/agents` | Functional UI against signet |
+| `/` | Designed market board (`Market`), the demo UI: Connect wallet, live signet questions + sample bounties, Fund a question (real on-chain), and per question the swarm run, actions (approve / challenge / finalize / x402 buy) and the on-chain record with explorer links |
+| `/parallax`, `/parallax/new`, `/parallax/q/[id]`, `/parallax/agents` | Older functional UI against signet (reachable by URL only) |
 | `/playground` | Tachi playground (`_components/`, `_lib/`, `sections/`): node RPC, SatVM/EVM, ledger, vault, MCP, extension |
 | `/bloxchain-test` | Bloxchain bench on Base Sepolia |
+| `/api/dev-wallet` | Demo wallet for Connect wallet (localhost + `PARALLAX_DEMO_WALLET=1` only) |
 | `POST /api/parallax/documents`, `GET /api/parallax/documents/[hash]` | Report server: upload / gated read of hashed documents |
 | `GET /api/parallax/questions/[id]/report?network=` | Assembled report; answers 402 until paid (x402) |
 | `POST /api/ledger`, `POST /api/vault` | Server-side Tachi ledger and Taurus Vault calls for the playground |
@@ -88,6 +89,7 @@ npm run contracts:setup    # vendors forge-std into contracts/lib (gitignored)
 | `PARALLAX_AGENT_1..4_SECRET_KEY` | Agent keys named by `agents/configs/*.json` |
 | `PARALLAX_AGENT_5_SECRET_KEY` | Unregistered "early reader" used only by the demo |
 | `OPENAI_API_KEY` | Research agents (default model `gpt-5-nano`; `OPENAI_MODEL` overrides) |
+| `PARALLAX_DEMO_WALLET` | `1` enables `/api/dev-wallet` so the board's Connect wallet loads `TACHI_TEST_SECRET_KEY` (localhost only; never on a deployed server) |
 | `TACHI_MCP_TOKEN` | Optional: bearer token for the hosted MCP server, read by `/api/mcp` |
 | `TAURUS_SIGNET_MNEMONIC`, `TACHI_RPC_URL` | Present in the file but not read by any code here |
 
@@ -118,6 +120,8 @@ npm run agent -- read 1 --config agents/configs/reader.json --wait      # x402 r
 npm run parallax:funder -- status 1                             # then: challenge 1 --reason "..." / approve 1 / finalize 1
 npm run agent -- status --config agents/configs/skeptic.json
 ```
+
+Demo from the browser: `npm run dev`, open `/`, click **Connect wallet**, open a live question (Swarm run, Report and On-chain record tabs; every step links to the explorer), or **Fund a question** with Demo pace on and start the three researcher agents on the new id.
 
 One-command round: `npm run parallax:demo [-- --server http://localhost:3000]`. It takes about 3 minutes (190 s measured). It needs the dev server running, all five agent keys funded, the funder key and `OPENAI_API_KEY`. It creates a new question on signet, escrows a 500 pUSD bounty, stakes 5 pUSD per researcher, pays gas for every step and makes OpenAI web-search calls.
 
@@ -169,9 +173,9 @@ npx next build              # not while another agent is building or the shared 
 
 ## Known gaps
 
-- The board at `/` mixes live questions with sample bounties (`parallax-data.ts`, simulated activity from `parallax-live.ts`). Board totals, the hero figure and the ticker are computed from sample data only. `FundModal` only adds a sample row and links to `/parallax/new` for a real on-chain question.
+- The board at `/` mixes live questions with sample bounties (`parallax-data.ts`, simulated activity from `parallax-live.ts`). Board totals, the hero figure and the ticker are computed from sample data only. `FundModal` creates real on-chain questions but has only been type-checked and built, not clicked against signet; the new question appears on the board within ~15 s (the board polls), and agents must be started separately (`npm run agent -- run --config agents/configs/<name>.json --question <id>`).
 - On the designed UI the live write paths (approve, challenge, finalize, x402 buy) type-check and reuse the `/parallax` client calls but have not been run against signet; only reading was exercised. The live challenge box sends the reason only (`requestedCorrections` is empty).
-- Live questions show no tx links in the timeline, only this browser session's own purchase in the purchases list, no vote times, and a single revision entry per revised submission, because contract views do not expose more.
+- Live tx links, vote times, revisions and purchases come from event logs; until the first scan returns (a second or two) the timeline shows contract-view data without links. Refused purchases are found only for agent buyers that also bought successfully, from the first page of their Tachi tx listing. On `local`, `HashLink` still points at the signet explorer.
 - `/` follows the network stored by `/parallax` (`localStorage` `parallax.network`); if that is `local`, the board reads anvil instead of signet.
 - The report server stores documents on the local filesystem (`.parallax-data/`). Documents uploaded on one machine do not exist on another, so a fresh checkout can read chain state for old questions but may not be able to fetch their reports.
 - `approvedByFunder` and `challenge.responded` in the assembled report are inferred from on-chain timestamps and document order, not stored on-chain.
