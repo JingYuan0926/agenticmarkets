@@ -4,6 +4,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useConnection } from 'wagmi';
 import { MODELS, STAGE_LABEL, currentReaderPrice, type Agent, type Question } from '@/lib/parallax-data';
 import type { LiveEvent } from '@/lib/parallax-live';
+import { TachiWorkflow } from '@/components/tachi/TachiWorkflow';
 import { StageChip, fmtLeft, usd } from './ui';
 
 // ---------------------------------------------------------------- deterministic demo history
@@ -277,6 +278,10 @@ export function BountyDetail({
         <StageChip s={q.stage} />
       </div>
 
+      <TachiWorkflow
+        q={q}
+        now={now}
+        overview={
       <div className="grid gap-6 lg:grid-cols-2">
         {/* ============================================== left */}
         <div className="flex flex-col gap-6">
@@ -417,6 +422,8 @@ export function BountyDetail({
           </Card>
         </div>
       </div>
+        }
+      />
     </div>
   );
 }
