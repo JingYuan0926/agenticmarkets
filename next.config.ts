@@ -2,8 +2,10 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   /* config options here */
+  // Demo recording: no Next.js dev badge in the corner of the page.
+  devIndicators: false,
   experimental: {
-    agentFeedback: true,
+    agentFeedback: false,
   },
   cacheComponents: true,
   // Taurus Vault libraries use Node's crypto/Buffer; load them natively in
