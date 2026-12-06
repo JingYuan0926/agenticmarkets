@@ -7,13 +7,12 @@ import { TachiConnect } from '@/components/TachiConnect';
 import {
   CATEGORIES,
   INCOMING,
-  QUESTIONS,
   currentReaderPrice,
   type Agent,
   type Category,
   type Question,
 } from '@/lib/parallax-data';
-import { fundedEvent, newBountyEvent, randomUpdate, seedEvents, type LiveEvent } from '@/lib/parallax-live';
+import { fundedEvent, newBountyEvent, randomUpdate, type LiveEvent } from '@/lib/parallax-live';
 import { SwarmIllustration } from './art';
 import { FundModal } from './FundModal';
 import { BountyDetail } from './BountyDetail';
@@ -30,6 +29,10 @@ const TABS: { k: Tab; label: string }[] = [
   { k: 'report', label: 'Reports' },
 ];
 
+/** Sample bounties (lib/parallax-data.ts) stay off the public board. */
+const SHOW_SAMPLES = false;
+/** Signet test questions that ended with no agents or no result: not listed. #2 (report) and #3 (report on sale) stay. */
+const HIDDEN_SIGNET = new Set(['1', '4', '5', '6', '7', '8']);
 const UPDATE_MS = 6000;
 const NEW_BOUNTY_MS = 30000;
 
@@ -56,7 +59,8 @@ function setOpenId(id: string | null) {
 }
 
 export function Market() {
-  const [questions, setQuestions] = useState<Question[]>(QUESTIONS);
+  // The board shows only on-chain questions; the sample bounties are not listed.
+  const [questions, setQuestions] = useState<Question[]>([]);
   const [cat, setCat] = useState<'All' | Category>('All');
   const [tab, setTab] = useState<Tab>('all');
   const [search, setSearch] = useState('');
@@ -91,7 +95,7 @@ export function Market() {
   };
 
   // ------------------------------------------------------------ live feed + rolling ticker
-  const [events, setEvents] = useState<LiveEvent[]>(() => seedEvents(QUESTIONS));
+  const [events, setEvents] = useState<LiveEvent[]>([]);
 
   const pushEvent = useCallback((ev: LiveEvent) => {
     setEvents((es) => [ev, ...es].slice(0, 40));
@@ -124,7 +128,7 @@ export function Market() {
   useEffect(() => {
     let i = 0;
     const arrive = () => {
-      const q = INCOMING[i++];
+      const q = SHOW_SAMPLES ? INCOMING[i++] : undefined;
       if (!q) return;
       addQuestion(q);
       pushEvent(newBountyEvent(q));
@@ -147,7 +151,10 @@ export function Market() {
   // ------------------------------------------------------------ live questions (read from the Parallax contracts)
   // Kept apart from `questions` so the simulated activity above never touches on-chain rows.
   const liveBoard = useLiveQuestions();
-  const board = useMemo(() => [...liveBoard.questions, ...questions], [liveBoard.questions, questions]);
+  const board = useMemo(
+    () => [...liveBoard.questions.filter((q) => !q.live || !HIDDEN_SIGNET.has(q.live.questionId)), ...questions],
+    [liveBoard.questions, questions],
+  );
 
   // ------------------------------------------------------------ derived
   const shown = useMemo(() => {
@@ -166,15 +173,15 @@ export function Market() {
   }, [board, cat, tab, search, fresh]);
 
   const totals = useMemo(() => {
-    const live = questions.filter((q) => q.stage !== 'report');
-    const wanted = questions.filter((q) => q.stage === 'open' || q.stage === 'research');
+    const live = board.filter((q) => q.stage !== 'report');
+    const wanted = board.filter((q) => q.stage === 'open' || q.stage === 'research');
     return {
       pool: live.reduce((a, q) => a + q.bounty, 0),
       wantedPool: wanted.reduce((a, q) => a + q.bounty, 0),
-      agents: questions.reduce((a, q) => a + q.agents.length, 0),
-      listed: questions.length,
+      agents: board.reduce((a, q) => a + q.agents.length, 0),
+      listed: board.length,
     };
-  }, [questions]);
+  }, [board]);
   const featuredId = useMemo(
     () => [...questions].filter((q) => q.stage === 'open' || q.stage === 'research').sort((a, b) => b.bounty - a.bounty)[0]?.id,
     [questions],
