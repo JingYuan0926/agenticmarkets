@@ -1,8 +1,25 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #f7f7f8;
+  --card: #ffffff;
+  --foreground: #16161a;
+  --muted: #6b6b76;
+  --border: #e2e2e8;
+  --accent: #3b5bdb;
+  --accent-fg: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0d0d10;
+    --card: #16161b;
+    --foreground: #ececf1;
+    --muted: #9a9aa6;
+    --border: #2a2a33;
+    --accent: #6b8afd;
+    --accent-fg: #0d0d10;
+  }
 }
 
 @theme inline {
@@ -12,15 +29,40 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
 }
+
+code { font-family: var(--font-geist-mono), monospace; font-size: 0.9em; }
+
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+.input { background: var(--background); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; outline: none; }
+.input:focus { border-color: var(--accent); }
+
+.btn { border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; font-size: 0.875rem; background: var(--card); cursor: pointer; white-space: nowrap; }
+.btn:hover:not(:disabled) { border-color: var(--accent); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.btn-warn { background: #f59f00; color: #000; border-color: #f59f00; }
+.btn-sm { padding: 3px 8px; font-size: 0.75rem; }
+
+.link { color: var(--accent); text-decoration: none; }
+.link:hover { text-decoration: underline; }
+
+.badge { display: inline-block; border-radius: 999px; padding: 1px 8px; font-size: 0.72rem; font-weight: 600; border: 1px solid var(--border); }
+.badge-ok { background: #2f9e4422; color: #2f9e44; border-color: #2f9e4466; }
+.badge-bad { background: #e0313122; color: #e03131; border-color: #e0313166; }
+.badge-warn { background: #f59f0022; color: #e67700; border-color: #f59f0066; }
+.badge-info { background: #3b5bdb22; color: var(--accent); border-color: #3b5bdb66; }
+
+.kv td { padding: 2px 12px 2px 0; font-size: 0.85rem; vertical-align: top; }
+.kv td:first-child { color: var(--muted); }
+
+.grid-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.grid-table th { text-align: left; color: var(--muted); font-weight: 500; border-bottom: 1px solid var(--border); padding: 6px 8px; }
+.grid-table td { border-bottom: 1px solid var(--border); padding: 6px 8px; vertical-align: top; }
+.grid-table tbody tr { cursor: pointer; }
+.grid-table tbody tr:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.grid-table tr.selected { background: color-mix(in srgb, var(--accent) 12%, transparent); }
