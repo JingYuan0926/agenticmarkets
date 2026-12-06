@@ -114,8 +114,9 @@ export function useLiveRun(q: Question, wallNow: number | null) {
   const fetched = useAsyncData<AssembledReport>(canRead && finalized && questionId ? `${scope}:report` : null, () => http.getReport(questionId!));
   const assembled = mine?.report ?? fetched.data;
 
-  // Before finalization (or while the report loads) participants read the individual documents.
-  const wantDocs = canRead && !assembled;
+  // Readers also fetch the individual documents after finalization: the assembled report keeps only
+  // each agent's latest version, and the discussion view needs the first reveal and every revision.
+  const wantDocs = canRead;
   const idText = questionId ?? '0';
   // Latest reports, plus earlier versions named by Revealed / Revised / ChallengeResponded logs.
   const reportRefs = useMemo(() => {
@@ -298,23 +299,33 @@ export type LiveRun = ReturnType<typeof useLiveRun>;
 
 // ── market board ──────────────────────────────────────────────────────────────
 
-/** On-chain questions as board rows (newest first), re-read every 15 s. Cancelled questions are left out. */
+/**
+ * On-chain questions as board rows (newest first), re-read every 15 s. Cancelled questions are left out.
+ * `owned` maps a row id to true when the browser wallet can read that question's report
+ * (funder, revealed agent or buyer: ReportAccess.hasAccess or ResearchMarket.isParticipant).
+ */
 export function useLiveQuestions() {
-  const { client, http, network, deployment } = useParallax();
+  const { client, http, network, deployment, address } = useParallax();
   const agentCache = useRef(new Map<string, AgentRecord>());
   const criteriaCache = useRef(new Map<string, CriteriaDoc>());
   const key = client && deployment ? `${network}:${deployment.contracts.market}:board` : null;
 
-  const res = useAsyncData<Question[]>(
+  // `address` is read inside the fetcher (useAsyncData always calls the latest one), so a newly
+  // connected wallet shows up at the next poll without resetting the board.
+  const res = useAsyncData<{ rows: Question[]; owned: Record<string, boolean> }>(
     key,
     async () => {
       const all = (await client!.listQuestions()).filter((q) => !q.cancelled);
+      const owned: Record<string, boolean> = {};
       const rows = await Promise.all(
         all.map(async (q) => {
-          const [phase, submissions, price] = await Promise.all([
+          const [phase, submissions, price, access] = await Promise.all([
             client!.currentPhase(q.id),
             client!.getSubmissions(q.id),
             q.finalized ? client!.priceOf(q.id).catch(() => null) : Promise.resolve(null),
+            q.finalized && address
+              ? Promise.all([client!.hasAccess(q.id, address), client!.isParticipant(q.id, address)]).catch(() => [false, false])
+              : Promise.resolve([false, false]),
           ]);
           const agents = agentCache.current;
           const missing = [...new Set(submissions.map((x) => x.agentId.toString()))].filter((a) => !agents.has(a));
@@ -327,15 +338,18 @@ export function useLiveQuestions() {
             const doc = await http.getDocument<CriteriaDoc>(q.params.criteriaURI || hash, q.id.toString()).catch(() => null);
             if (doc) criteriaCache.current.set(hash, doc);
           }
-          return toBoardQuestion({ network, q, phase, submissions, agents: Object.fromEntries(agents), price, criteria: criteriaCache.current.get(hash) ?? null });
+          const row = toBoardQuestion({ network, q, phase, submissions, agents: Object.fromEntries(agents), price, criteria: criteriaCache.current.get(hash) ?? null });
+          if (access[0] || access[1]) owned[row.id] = true;
+          return row;
         }),
       );
-      return rows.sort((a, b) => Number(b.live!.questionId) - Number(a.live!.questionId));
+      return { rows: rows.sort((a, b) => Number(b.live!.questionId) - Number(a.live!.questionId)), owned };
     },
     15_000,
   );
 
-  return { questions: res.data ?? EMPTY, loading: res.loading, error: res.error, network, connected: key !== null };
+  return { questions: res.data?.rows ?? EMPTY, owned: res.data?.owned ?? NONE, loading: res.loading, error: res.error, network, connected: key !== null };
 }
 
 const EMPTY: Question[] = [];
+const NONE: Record<string, boolean> = {};

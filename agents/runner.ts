@@ -186,19 +186,48 @@ export class AgentRunner {
     this.stopped = true;
   }
 
-  /** Poll until stopped. Errors in one tick are logged; the loop keeps going. */
-  async run(onlyQuestionId?: bigint): Promise<void> {
+  /**
+   * Poll until stopped. Errors in one tick are logged; the loop keeps going.
+   * With `exitWhenDone` (needs `onlyQuestionId`), return once this agent has nothing left to do on that question.
+   */
+  async run(onlyQuestionId?: bigint, opts: { exitWhenDone?: boolean } = {}): Promise<void> {
     const { config, log } = this.deps;
+    const exitWhenDone = opts.exitWhenDone === true && onlyQuestionId !== undefined;
     log.info(`running as ${this.address} on ${config.network}; polling every ${config.pollIntervalSec}s (Ctrl-C to stop)`);
+    let unregisteredTicks = 0;
     while (!this.stopped) {
       try {
         await this.tick(onlyQuestionId);
       } catch (e) {
         log.error(`tick failed: ${errorMessage(e)}`);
       }
+      if (exitWhenDone) {
+        // A few failed ticks without an agent id means the key is not registered (or the RPC is down): give up.
+        unregisteredTicks = this.agentId ? 0 : unregisteredTicks + 1;
+        const done = unregisteredTicks >= 3 ? "no agent id after 3 tries" : await this.doneWith(onlyQuestionId!).catch(() => null);
+        if (done) {
+          log.info(`question #${onlyQuestionId}: nothing left to do (${done}); exiting`);
+          return;
+        }
+      }
       await sleepUnlessStopped(config.pollIntervalSec * 1000, () => this.stopped);
     }
     log.info("stopped");
+  }
+
+  /** Why this agent has nothing left to do on the question, or null if it may still act. */
+  private async doneWith(questionId: bigint): Promise<string | null> {
+    const { client, config, state } = this.deps;
+    if (!this.agentId) return null;
+    const agentId = this.agentId;
+    const [q, phase, subs] = await Promise.all([client.getQuestion(questionId), client.currentPhase(questionId), client.getSubmissions(questionId)]);
+    const tracked = state.peek(config.network, questionId);
+    if ((phase === Phase.Finalized || phase === Phase.Cancelled) && (!tracked || tracked.closed)) return PHASE_NAMES[phase].toLowerCase();
+    if (subs.some((s) => s.agentId === agentId)) return null;
+    if (phase !== Phase.Commit) return `not entered; the question is in ${PHASE_NAMES[phase]}`;
+    if (!tagsOverlap(config.tags, q.params.tags)) return "tags do not match";
+    if (subs.length >= q.params.maxAgents) return "question is full";
+    return null;
   }
 
   /** One pass over every relevant question. Optionally restricted to a single question. */

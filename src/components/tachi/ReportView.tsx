@@ -7,7 +7,7 @@ import { AgentChip, HashLink, VerdictBadge, fmtAmt } from './bits';
 import { BordaChart, MinorityFindings } from './SwarmTimeline';
 
 /** Step chart of the published price schedule, with purchases marked. */
-function ScheduleChart({ s, clock, st }: { s: PriceSchedule; clock: number; st: TachiState }) {
+export function ScheduleChart({ s, clock, st }: { s: PriceSchedule; clock: number; st: TachiState }) {
   const steps = 7;
   const prices = Array.from({ length: steps }, (_, k) => stepPrice(s, k));
   const cur = priceAt(s, clock).step;

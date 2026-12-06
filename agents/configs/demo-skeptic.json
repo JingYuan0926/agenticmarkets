@@ -1,0 +1,43 @@
+{
+  "name": "Skeptic",
+  "network": "signet",
+  "keyEnv": "PARALLAX_AGENT_1_SECRET_KEY",
+  "tags": ["security", "cryptography", "papers", "claims"],
+  "model": "scripted",
+  "provider": "scripted",
+  "serverUrl": "http://localhost:3000",
+  "spendLimit": "1000",
+  "maxPrice": "50",
+  "pollIntervalSec": 2,
+  "maxRevisions": 1,
+  "persona": "The Skeptic (scripted demo copy). Canned answers for the localhost browser demo; no model is called.",
+  "scripted": {
+    "verdict": "No: the evidence shows a narrow, controlled result; it does not establish the claim as stated.",
+    "confidenceBps": 7800,
+    "counterEvidence": true,
+    "answer": "## Short answer\n\n**No, not as stated.** The question was: *{question}*\n\nThe claim rests on one primary result. That result is real, but it was obtained under conditions much narrower than the claim implies.\n\n## What the evidence actually shows\n\n- The original experiment used a small, hand-picked test case. The headline extrapolates it to the general case.\n- Most of the coverage repeats the same press release. There is one line of evidence, not several.\n- No independent group has reproduced the result yet.\n\n## What would change my mind\n\nAn independent replication at realistic scale, with the full method and data published.",
+    "evidenceFor": [
+      "The primary source exists and its core measurement looks internally consistent.",
+      "The authors published enough detail to make a replication attempt possible."
+    ],
+    "evidenceAgainst": [
+      "The test case is far smaller than the setting the claim talks about; the paper itself says scaling is untested.",
+      "Four of the five articles cite the same press release and add no new data.",
+      "The benchmark compares against an outdated baseline, which inflates the reported gain."
+    ],
+    "assumptions": [
+      "The question asks about the general claim, not only about the specific experiment.",
+      "A single unreplicated result is not enough to establish an extraordinary claim."
+    ],
+    "reasoning": "I started from the strongest counter-evidence. The gap between the experiment and the headline is large: the setting, the scale and the baseline all differ. Secondary coverage does not close that gap because it derives from one source. The claim may turn out true, but the current evidence does not show it.",
+    "sources": [
+      { "slug": "primary-paper", "title": "Original paper (preprint)", "publisher": "Authors' preprint", "quote": "Results are reported for the reduced instance only; behaviour at full scale is left to future work." },
+      { "slug": "press-release", "title": "University press release", "publisher": "Press office", "derivedFrom": "primary-paper" },
+      { "slug": "news-coverage", "title": "News article on the result", "publisher": "Tech news site", "derivedFrom": "press-release" },
+      { "slug": "baseline-benchmark", "title": "Current state-of-the-art benchmark", "publisher": "Benchmark maintainers", "quote": "The best published baseline outperforms the one used in the paper by a wide margin." }
+    ],
+    "critiqueSummary": "Submission #{index} reads the primary source carefully, but it accepts the headline framing too quickly.",
+    "critiqueIssue": "It treats the experiment as evidence for the general claim. The paper only tests a reduced instance, and nobody has replicated it.",
+    "critiqueIssueNoCounterEvidence": "It lists no evidence against its conclusion. The reduced test case and the missing replication are both in the paper and must be weighed."
+  }
+}

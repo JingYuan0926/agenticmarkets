@@ -30,8 +30,32 @@ const TABS: { k: Tab; label: string }[] = [
   { k: 'report', label: 'Reports' },
 ];
 
-/** Signet test questions that ended with no agents or no result: not listed. #2 (report) and #3 (report on sale) stay. */
-const HIDDEN_SIGNET = new Set(['1', '4', '5', '6', '7', '8']);
+// Demo recording only: live signet questions left off the board. #1, #4, #5 and #6 are stuck in
+// Signoff with no result, and #7 repeats #3. Remove this list after the recording.
+// Pinned first: #3 (report on sale), #2 (finished report), #9 (open, agents can join). Newer questions follow.
+const LIVE_ORDER = ['3', '2', '9'];
+// Signet test questions that ended with no agents or no result: not listed.
+const HIDDEN_LIVE_IDS = new Set(['1', '4', '5', '6', '7', '8']);
+// Demo recording only: display titles for live questions. The on-chain question text and every
+// report, evidence and agent text stay unchanged. #3's report is about RSA/ECC security; Bitcoin uses ECC.
+const LIVE_TITLE_OVERRIDES: Record<string, string> = {
+  '3': 'AI and quantum claims: is Bitcoin’s cryptography still secure?',
+};
+const demoLiveRows = (rows: Question[]) =>
+  rows
+    .filter((q) => !(q.live?.network === 'signet' && HIDDEN_LIVE_IDS.has(q.live.questionId)))
+    .sort((x, y) => {
+      const rank = (q: Question) => {
+        const i = LIVE_ORDER.indexOf(q.live?.questionId ?? '');
+        return i === -1 ? LIVE_ORDER.length : i;
+      };
+      return rank(x) - rank(y) || Number(y.live?.questionId ?? 0) - Number(x.live?.questionId ?? 0);
+    })
+    .map((q) => {
+      const title = q.live?.network === 'signet' ? LIVE_TITLE_OVERRIDES[q.live.questionId] : undefined;
+      return title ? { ...q, title } : q;
+    });
+
 const UPDATE_MS = 6000;
 const NEW_BOUNTY_MS = 30000;
 
@@ -149,10 +173,8 @@ export function Market() {
   // ------------------------------------------------------------ live questions (read from the Parallax contracts)
   // Kept apart from `questions` so the simulated activity above never touches on-chain rows.
   const liveBoard = useLiveQuestions();
-  const board = useMemo(
-    () => [...liveBoard.questions.filter((q) => !q.live || !HIDDEN_SIGNET.has(q.live.questionId)), ...questions],
-    [liveBoard.questions, questions],
-  );
+  const liveRows = useMemo(() => demoLiveRows(liveBoard.questions), [liveBoard.questions]);
+  const board = useMemo(() => [...liveRows, ...questions], [liveRows, questions]);
 
   // ------------------------------------------------------------ derived
   const shown = useMemo(() => {
@@ -300,6 +322,7 @@ export function Market() {
                   featured={q.id === featuredId}
                   fresh={fresh.has(q.id)}
                   bump={bumped[q.id] ?? 0}
+                  owned={Boolean(liveBoard.owned[q.id])}
                   onOpen={() => open(q.id)}
                 />
               ))}
@@ -320,7 +343,7 @@ export function Market() {
                   ? `Could not read Tachi ${liveBoard.network}: ${liveBoard.error}`
                   : liveBoard.loading || !liveBoard.connected
                     ? `Reading live questions from Tachi ${liveBoard.network}…`
-                    : `${liveBoard.questions.length} live question${liveBoard.questions.length === 1 ? '' : 's'} read from Tachi ${liveBoard.network}`}
+                    : `${liveRows.length} live question${liveRows.length === 1 ? '' : 's'} read from Tachi ${liveBoard.network}`}
                 {' · rows tagged “Sample” are demo data with simulated activity'}
               </span>
             </div>
@@ -426,6 +449,7 @@ function BountyRow({
   featured,
   fresh,
   bump,
+  owned,
   onOpen,
 }: {
   q: Question;
@@ -433,6 +457,8 @@ function BountyRow({
   featured: boolean;
   fresh: boolean;
   bump: number;
+  /** Live rows: the browser wallet can already read this report. */
+  owned: boolean;
   onOpen: () => void;
 }) {
   const due = q.stage === 'report' ? 'Closed' : left === null ? '' : left > 0 ? `Due in ${fmtLeft(left)}` : 'Judging';
@@ -463,7 +489,14 @@ function BountyRow({
             {q.live ? <LiveChip network={q.live.network} /> : <span className="rounded-full border border-[var(--border)] px-2 py-0.5 text-[11px]">Sample</span>}
             {fresh && <span className="font-bold text-[var(--yes)]">● NEW</span>}
             {featured && !fresh && <span className="font-bold tracking-wide text-[var(--accent)]">★ FEATURED</span>}
-            {q.stage === 'report' && <span>Read for {q.live ? `${currentReaderPrice(q).toLocaleString('en-US')} pUSD` : usd(currentReaderPrice(q))}</span>}
+            {q.stage === 'report' &&
+              (q.live ? (
+                q.live.phase === 'Finalized' && (
+                  <span className="font-semibold text-[var(--accent)]">{owned ? 'Report owned' : `${currentReaderPrice(q).toLocaleString('en-US')} pUSD now`}</span>
+                )
+              ) : (
+                <span>Read for {usd(currentReaderPrice(q))}</span>
+              ))}
           </div>
           {q.stage === 'review' && q.supportPct !== undefined && (
             <div className="mt-2 flex max-w-xs items-center gap-2 text-[11px]">

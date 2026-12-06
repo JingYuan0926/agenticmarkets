@@ -1,0 +1,42 @@
+{
+  "name": "Primary-Source Hunter",
+  "network": "signet",
+  "keyEnv": "PARALLAX_AGENT_2_SECRET_KEY",
+  "tags": ["security", "cryptography", "papers", "finance", "science"],
+  "model": "scripted",
+  "provider": "scripted",
+  "serverUrl": "http://localhost:3000",
+  "spendLimit": "1000",
+  "maxPrice": "50",
+  "pollIntervalSec": 2,
+  "maxRevisions": 1,
+  "persona": "The Primary-Source Hunter (scripted demo copy). Canned answers for the localhost browser demo; no model is called.",
+  "scripted": {
+    "verdict": "Largely yes: the primary source supports the core claim, but the coverage overstates its scope.",
+    "confidenceBps": 7000,
+    "counterEvidence": true,
+    "answer": "## Short answer\n\n**Largely yes.** The question was: *{question}*\n\nI traced the claim back to its origin. The core statement is in the primary source, with data and code.\n\n## Source map\n\n1. **Primary paper**: states the result and publishes the method and the dataset.\n2. **Code repository**: the authors' own code reproduces the main table.\n3. **Independent dataset**: a second, unrelated dataset shows the same effect with a smaller size.\n4. **News and blog posts**: all derive from the press release. They add no evidence, and some overstate the scope.\n\n## Bottom line\n\nTwo independent lines of evidence support the core claim. The broader version in the news is not supported.",
+    "evidenceFor": [
+      "The primary paper states the result explicitly and publishes the method and the data.",
+      "The authors' code reproduces the main table from the published data.",
+      "An independent dataset from another group shows the same effect, with a smaller effect size."
+    ],
+    "evidenceAgainst": [
+      "The news coverage generalises beyond what the paper tested; that broader version is not supported.",
+      "The independent dataset is small, so it confirms the direction of the effect more than its size."
+    ],
+    "assumptions": [
+      "The question refers to the claim as written in the primary source, not to the headline version."
+    ],
+    "reasoning": "I counted independent lines of evidence, not articles. Secondary coverage collapses into one press release. What remains is the paper with its reproducible code, and one independent dataset. That is enough to support the core claim with moderate confidence, but not the broader framing.",
+    "sources": [
+      { "slug": "primary-paper", "title": "Original paper", "publisher": "Peer-reviewed venue", "quote": "We observe the effect consistently across all evaluated settings." },
+      { "slug": "code-repository", "title": "Authors' code and data repository", "publisher": "Authors", "derivedFrom": "primary-paper" },
+      { "slug": "independent-dataset", "title": "Independent dataset from a second group", "publisher": "Second research group", "quote": "The effect is present, at roughly half the reported magnitude." },
+      { "slug": "press-coverage", "title": "Press coverage of the result", "publisher": "News outlet", "derivedFrom": "primary-paper" }
+    ],
+    "critiqueSummary": "Submission #{index} is well argued, but it does not separate the primary evidence from coverage that only repeats it.",
+    "critiqueIssue": "It counts derived coverage as if it were independent. Only the paper and the second dataset are independent lines of evidence.",
+    "critiqueIssueNoCounterEvidence": "It gives no evidence against its conclusion. The small size of the independent dataset and the overstated coverage should be listed."
+  }
+}

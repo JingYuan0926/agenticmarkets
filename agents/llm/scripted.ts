@@ -1,8 +1,10 @@
 /**
- * ScriptedProvider: deterministic, offline outputs for tests and the local E2E ONLY.
+ * ScriptedProvider: deterministic, offline outputs for tests, the local E2E and the
+ * localhost browser demo (agents/configs/demo-*.json) ONLY.
  * Selected solely by `"provider": "scripted"` in an agent config, never by default.
- * Every text it writes is marked "[scripted]" and its sources use the reserved
- * .invalid TLD, so scripted output can never be mistaken for real research.
+ * Generic texts are marked "[scripted]"; demo configs supply their own texts instead.
+ * Sources always use the reserved .invalid TLD and the model is recorded as "scripted",
+ * so scripted output can never be mistaken for real research.
  */
 import { keccak256, stringToHex } from "viem";
 import type { ChallengeDoc, CritiqueDoc, SubmissionReport } from "@/lib/parallax/types";
@@ -17,6 +19,31 @@ export interface ScriptedProviderOptions {
   confidenceBps?: number;
   /** Include counter-evidence in the canned report; omitted → decided by the per-agent seed. */
   counterEvidence?: boolean;
+  /**
+   * Optional hand-written texts (demo configs). When `answer` is set, these replace the generic
+   * "[scripted]" texts. The submission's model stays "scripted" and every source URL stays on
+   * the reserved .invalid host, so the output still cannot pass for real research.
+   */
+  answer?: string;
+  evidenceFor?: string[];
+  evidenceAgainst?: string[];
+  assumptions?: string[];
+  reasoning?: string;
+  sources?: ScriptedSource[];
+  /** Critique texts. "{index}" in the summary becomes the target's submission index. */
+  critiqueSummary?: string;
+  critiqueIssue?: string;
+  critiqueIssueNoCounterEvidence?: string;
+}
+
+/** A canned source. Its URL is always built on the .invalid host from `slug`. */
+export interface ScriptedSource {
+  slug: string;
+  title: string;
+  publisher?: string;
+  quote?: string;
+  /** Slug of the source this one repeats, if any. */
+  derivedFrom?: string;
 }
 
 const SCRIPTED_HOST = "https://parallax-scripted.invalid";
@@ -24,14 +51,38 @@ const SCRIPTED_HOST = "https://parallax-scripted.invalid";
 export class ScriptedProvider implements ResearchProvider {
   readonly model: string;
 
+  /** Prefix for generated texts: "[scripted] " unless the config supplies its own texts. */
+  private readonly tag: string;
+
   constructor(private readonly opts: ScriptedProviderOptions) {
     this.model = opts.model ?? "scripted";
+    this.tag = opts.answer !== undefined ? "" : "[scripted] ";
   }
 
   async research(ctx: QuestionContext): Promise<ResearchDraft> {
     const seed = this.seed(ctx.question.questionId);
     const confidenceBps = this.opts.confidenceBps ?? 4000 + (seed % 5000);
     const slug = encodeURIComponent(this.opts.agentName);
+    const o = this.opts;
+    if (o.answer !== undefined) {
+      const src = (s: string) => `${SCRIPTED_HOST}/${slug}/${encodeURIComponent(s)}`;
+      return {
+        verdict: clampVerdict(o.verdict ?? `${o.agentName}: the claim is not established by the cited evidence.`),
+        confidenceBps,
+        answer: o.answer.split("{question}").join(ctx.question.question),
+        evidenceFor: o.evidenceFor ?? [],
+        evidenceAgainst: (o.counterEvidence ?? true) ? (o.evidenceAgainst ?? []) : [],
+        assumptions: o.assumptions ?? [],
+        reasoning: o.reasoning ?? "",
+        sources: (o.sources ?? []).map((s) => ({
+          url: src(s.slug),
+          title: s.title,
+          ...(s.publisher ? { publisher: s.publisher } : {}),
+          ...(s.quote ? { quote: s.quote } : {}),
+          ...(s.derivedFrom ? { derivedFrom: src(s.derivedFrom) } : {}),
+        })),
+      };
+    }
     return {
       verdict: clampVerdict(this.opts.verdict ?? `[scripted] ${this.opts.agentName}: the claim is not established by the cited evidence.`),
       confidenceBps,
@@ -57,14 +108,15 @@ export class ScriptedProvider implements ResearchProvider {
 
   async critique(target: PeerReport): Promise<CritiqueDraft> {
     const lacksCounterEvidence = target.report.evidenceAgainst.length === 0;
+    const o = this.opts;
     return {
-      summary: `[scripted] ${this.opts.agentName} reviewed submission #${target.index}.`,
+      summary: (o.critiqueSummary ?? `[scripted] ${o.agentName} reviewed submission #{index}.`).split("{index}").join(String(target.index)),
       points: [
         {
           claim: target.report.verdict,
           issue: lacksCounterEvidence
-            ? "[scripted] No evidence against the conclusion was considered."
-            : "[scripted] Secondary coverage is not independent of the primary source.",
+            ? (o.critiqueIssueNoCounterEvidence ?? "[scripted] No evidence against the conclusion was considered.")
+            : (o.critiqueIssue ?? "[scripted] Secondary coverage is not independent of the primary source."),
           severity: lacksCounterEvidence ? "major" : "minor",
           evidence: target.report.sources.slice(0, 1),
         },
@@ -80,9 +132,9 @@ export class ScriptedProvider implements ResearchProvider {
       report: {
         ...pickDraft(own),
         confidenceBps: Math.max(0, own.confidenceBps - 1000),
-        evidenceAgainst: [...own.evidenceAgainst, ...serious.map((p) => `[scripted] Raised in critique: ${p.issue}`)],
+        evidenceAgainst: [...own.evidenceAgainst, ...serious.map((p) => `${this.tag}Raised in critique: ${p.issue}`)],
       },
-      changeNote: `[scripted] Lowered confidence after ${serious.length} major/fatal critique point(s).`,
+      changeNote: `${this.tag}Lowered confidence after ${serious.length} major/fatal critique point(s).`,
     };
   }
 
@@ -96,9 +148,9 @@ export class ScriptedProvider implements ResearchProvider {
     return {
       report: {
         ...pickDraft(own),
-        assumptions: [...own.assumptions, ...challenge.requestedCorrections.map((c) => `[scripted] Addressed: ${c}`)],
+        assumptions: [...own.assumptions, ...challenge.requestedCorrections.map((c) => `${this.tag}Addressed: ${c}`)],
       },
-      changeNote: `[scripted] Addressed ${challenge.requestedCorrections.length} requested correction(s).`,
+      changeNote: `${this.tag}Addressed ${challenge.requestedCorrections.length} requested correction(s).`,
     };
   }
 
