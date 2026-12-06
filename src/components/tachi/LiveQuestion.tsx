@@ -383,6 +383,7 @@ interface BodyProps {
 function QuestionBody({ st, clock, live, actions, title, alwaysOpen, offline, cards, record }: BodyProps) {
   const [opened, setOpened] = useState<'access' | 'bought' | null>(null);
   const [readerBuy, setReaderBuy] = useState<TxStep[]>([]);
+  const readerBusy = useRef(false);
   const [tab, setTab] = useState<Tab>('overview');
   const finalized = st.phase === 'Finalized';
   // Mock questions: the funder reads the winner's report at sign-off, before approving or challenging.
@@ -406,6 +407,9 @@ function QuestionBody({ st, clock, live, actions, title, alwaysOpen, offline, ca
         // Demo recording: this wallet funded the question, so the contract will not sell to it.
         // A local reader key buys on-chain instead (/api/demo-buy, localhost only).
         if (!offline && isLocalhost()) {
+          // One purchase at a time: a second click must not start a second transaction.
+          if (readerBusy.current) return;
+          readerBusy.current = true;
           setReaderBuy([{ label: 'Pay ReportAccess.buy on Tachi signet', detail: 'A reader wallet pays the current price in pUSD', status: 'active' }]);
           try {
             const res = await fetch('/api/demo-buy', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ questionId: String(live.questionId) }) });
@@ -425,6 +429,8 @@ function QuestionBody({ st, clock, live, actions, title, alwaysOpen, offline, ca
           } catch (e) {
             setReaderBuy([{ label: 'Pay ReportAccess.buy on Tachi signet', status: 'failed', error: e instanceof Error ? e.message : String(e) }]);
             return;
+          } finally {
+            readerBusy.current = false;
           }
           setReaderBuy([]);
         }

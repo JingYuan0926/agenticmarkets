@@ -17,6 +17,14 @@ const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const READER_SLOTS = [5, 6, 7, 8, 9, 10, 11, 12];
 const PUSD = 1_000_000;
 
+/** One purchase at a time: two requests must never pick the same reader key. Survives hot reloads. */
+const g = globalThis as typeof globalThis & { __parallaxDemoBuy?: Promise<unknown> };
+function serialize<T>(job: () => Promise<T>): Promise<T> {
+  const run = (g.__parallaxDemoBuy ?? Promise.resolve()).then(job, job);
+  g.__parallaxDemoBuy = run.catch(() => undefined);
+  return run;
+}
+
 export async function POST(request: Request) {
   const host = (request.headers.get("host") ?? "").replace(/:\d+$/, "");
   if (process.env.PARALLAX_DEMO_WALLET !== "1" || !LOCAL_HOSTS.has(host)) {
@@ -30,6 +38,7 @@ export async function POST(request: Request) {
   if (!/^[1-9]\d{0,8}$/.test(raw)) return Response.json({ error: "questionId must be a positive integer" }, { status: 400 });
   const questionId = BigInt(raw);
 
+  return serialize(async () => {
   try {
     for (const slot of READER_SLOTS) {
       const key = process.env[`PARALLAX_AGENT_${slot}_SECRET_KEY`];
@@ -38,7 +47,13 @@ export async function POST(request: Request) {
       const buyer = client.chain.address as Address;
       if (await client.hasAccess(questionId, buyer)) continue;
       const price = (await client.priceOf(questionId)) as bigint;
-      const tx = await client.buyReport(questionId, price);
+      let tx;
+      try {
+        tx = await client.buyReport(questionId, price);
+      } catch (err) {
+        if (/AlreadyHasAccess/.test(err instanceof Error ? err.message : String(err))) continue;
+        throw err;
+      }
       if (tx.status !== "success") return Response.json({ error: tx.error ?? "the purchase reverted" }, { status: 502 });
       return Response.json(
         { tx: tx.hash, url: explorerTx("signet", tx.hash), price: Number(price) / PUSD, buyer },
@@ -49,4 +64,5 @@ export async function POST(request: Request) {
   } catch (err) {
     return Response.json({ error: err instanceof Error ? err.message : String(err) }, { status: 502 });
   }
+  });
 }
