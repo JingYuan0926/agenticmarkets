@@ -39,14 +39,74 @@ export function LiveQuestion({ q, now, left }: { q: Question; now: number | null
   return q.mock && !q.live ? <LiveQuestionMock q={q} now={now} /> : <LiveQuestionChain q={q} now={now} left={left} />;
 }
 
-function LiveQuestionChain({ q, now, left }: { q: Question; now: number | null; left: number | null }) {
-  const run = useLiveRun(q, now);
+function isLocalhost() {
+  return typeof window !== 'undefined' && ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+}
+
+type JoinState = { status: 'idle' } | { status: 'joining' } | { status: 'joined'; name: string; url: string | null } | { status: 'failed'; error: string };
+
+/**
+ * Demo recording: Space makes one real agent join the open question. The local dev server starts
+ * the agent and waits for its on-chain commit (/api/demo-join, localhost only).
+ */
+function useSpaceJoin(enabled: boolean, questionId: string) {
+  const [join, setJoin] = useState<JoinState>({ status: 'idle' });
+  const busy = useRef(false);
+  useEffect(() => {
+    if (!enabled) return;
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.code !== 'Space' || (t && /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(t.tagName))) return;
+      e.preventDefault();
+      if (busy.current) return;
+      busy.current = true;
+      setJoin({ status: 'joining' });
+      fetch('/api/demo-join', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ questionId }) })
+        .then(async (res) => {
+          const out = (await res.json()) as { name?: string; url?: string | null; error?: string };
+          if (res.ok && out.name) setJoin({ status: 'joined', name: out.name, url: out.url ?? null });
+          else setJoin({ status: 'failed', error: out.error ?? `HTTP ${res.status}` });
+        })
+        .catch((err) => setJoin({ status: 'failed', error: err instanceof Error ? err.message : String(err) }))
+        .finally(() => {
+          busy.current = false;
+        });
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [enabled, questionId]);
+  return enabled ? join : ({ status: 'idle' } as JoinState);
+}
+
+function LiveQuestionChain({ q: chainQ, now, left }: { q: Question; now: number | null; left: number | null }) {
+  const run = useLiveRun(chainQ, now);
   const { live, state: st } = run;
+  const join = useSpaceJoin(isLocalhost() && chainQ.live?.phase === 'Commit', chainQ.live?.questionId ?? '');
+  // Until the board's next chain read lists the new agent, show it from the join result.
+  const q =
+    join.status === 'joined' && !chainQ.agents.some((a) => a.name === join.name)
+      ? { ...chainQ, agents: [...chainQ.agents, { name: join.name, owner: 'this machine', model: 'joined just now', status: 'researching' as const }] }
+      : chainQ;
+  const joinNote =
+    join.status === 'joining' ? (
+      <p className="m-card flex items-center gap-3 px-5 py-4 text-sm">
+        <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-[var(--accent)] border-t-transparent" aria-hidden />
+        An agent is joining: researching, then sending its sealed commit to Tachi signet…
+      </p>
+    ) : join.status === 'joined' ? (
+      <p className="m-card px-5 py-4 text-sm text-[var(--accent)]">
+        {join.name} joined the research pool with a sealed commit and a 5 pUSD stake.{' '}
+        {join.url && <a className="underline" href={join.url} target="_blank" rel="noreferrer">View the transaction ↗</a>}
+      </p>
+    ) : join.status === 'failed' ? (
+      <p className="m-card px-5 py-4 text-sm text-[#c2000a]">Join failed: {join.error}</p>
+    ) : null;
   const alwaysOpen = q.live ? ALWAYS_OPEN.has(`${q.live.network}:${q.live.questionId}`) : false;
   const cards = (
     <div className="grid gap-6 lg:grid-cols-2">
       <LiveSummaryCard q={q} left={left} />
       <LiveAgentsCard q={q} />
+      {joinNote && <div className="lg:col-span-2">{joinNote}</div>}
     </div>
   );
 
@@ -290,6 +350,7 @@ interface BodyProps {
  */
 function QuestionBody({ st, clock, live, actions, title, alwaysOpen, offline, cards, record }: BodyProps) {
   const [opened, setOpened] = useState<'access' | 'bought' | null>(null);
+  const [readerBuy, setReaderBuy] = useState<TxStep[]>([]);
   const [tab, setTab] = useState<Tab>('overview');
   const finalized = st.phase === 'Finalized';
   const revealed = alwaysOpen || (opened !== null && live.hasAccess);
@@ -306,8 +367,33 @@ function QuestionBody({ st, clock, live, actions, title, alwaysOpen, offline, ca
   // Finalized and still locked: only the cards and the buy panel.
   if (finalized && !revealed) {
     const failed = live.buySteps.find((x) => x.status === 'failed');
-    const buy = () => {
+    const buy = async () => {
       if (live.hasAccess) {
+        // Demo recording: this wallet funded the question, so the contract will not sell to it.
+        // A local reader key buys on-chain instead (/api/demo-buy, localhost only).
+        if (!offline && isLocalhost()) {
+          setReaderBuy([{ label: 'Pay ReportAccess.buy on Tachi signet', detail: 'A reader wallet pays the current price in pUSD', status: 'active' }]);
+          try {
+            const res = await fetch('/api/demo-buy', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ questionId: String(live.questionId) }) });
+            const out = (await res.json()) as { tx?: string; url?: string; price?: number; buyer?: string; error?: string };
+            if (res.ok && out.tx) {
+              setReaderBuy([
+                { label: 'Pay ReportAccess.buy on Tachi signet', detail: `${out.price} pUSD from reader ${out.buyer?.slice(0, 6)}…${out.buyer?.slice(-4)}; the payment reimburses the funder`, status: 'done', tx: out.tx, url: out.url ?? undefined },
+                { label: 'Report unlocked', detail: 'Access recorded on-chain', status: 'done' },
+              ]);
+              setOpened('access');
+              return;
+            }
+            if (res.status !== 404) {
+              setReaderBuy([{ label: 'Pay ReportAccess.buy on Tachi signet', status: 'failed', error: out.error ?? `HTTP ${res.status}` }]);
+              return;
+            }
+          } catch (e) {
+            setReaderBuy([{ label: 'Pay ReportAccess.buy on Tachi signet', status: 'failed', error: e instanceof Error ? e.message : String(e) }]);
+            return;
+          }
+          setReaderBuy([]);
+        }
         setOpened('access');
         return;
       }
@@ -327,6 +413,9 @@ function QuestionBody({ st, clock, live, actions, title, alwaysOpen, offline, ca
             <PricePanel st={st} clock={clock} onBuy={buy} live={live} failed={failed?.error} showSteps={opened === 'bought'} />
           ) : (
             <p className="px-5 py-6 text-sm text-[var(--muted)]">The price schedule is not readable from the chain yet.</p>
+          )}
+          {readerBuy.length > 0 && (
+            <div className="px-5 pb-5"><TxSteps steps={readerBuy} title="On-chain purchase" /></div>
           )}
         </section>
       </div>
@@ -360,8 +449,9 @@ function QuestionBody({ st, clock, live, actions, title, alwaysOpen, offline, ca
           {finalized ? (
             <section className="flex min-w-0 flex-col gap-3" aria-label="Report">
               {!alwaysOpen && (
-                <p className="text-sm text-[var(--accent)]">{opened === 'access' ? 'You already have access.' : offline ? 'Report unlocked.' : 'Report unlocked. Payment recorded on-chain.'}</p>
+                <p className="text-sm text-[var(--accent)]">{readerBuy.length > 0 ? 'Report unlocked. Payment recorded on-chain.' : opened === 'access' ? 'You already have access.' : offline ? 'Report unlocked.' : 'Report unlocked. Payment recorded on-chain.'}</p>
               )}
+              {readerBuy.length > 0 && <TxSteps steps={readerBuy} title="On-chain purchase" />}
               <ReportDocument st={st} live={live} title={title} offline={offline} />
               {opened === 'bought' && <TxSteps steps={live.buySteps} title="x402 purchase" />}
             </section>

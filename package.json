@@ -16,6 +16,7 @@
     "parallax:fund": "tsx scripts/parallax/fund.ts",
     "parallax:e2e": "tsx scripts/parallax/e2e-local.ts",
     "agent": "tsx agents/cli.ts",
+    "agent:join": "tsx scripts/parallax/join-demo.ts",
     "parallax:funder": "tsx scripts/parallax/funder.ts",
     "parallax:demo": "tsx scripts/parallax/demo.ts"
   },
