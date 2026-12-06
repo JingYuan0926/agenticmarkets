@@ -1,25 +1,20 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f7f7f8;
+  /* shadcn "Mono" theme */
+  --background: #ffffff;
   --card: #ffffff;
-  --foreground: #16161a;
-  --muted: #6b6b76;
-  --border: #e2e2e8;
-  --accent: #3b5bdb;
-  --accent-fg: #ffffff;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0d0d10;
-    --card: #16161b;
-    --foreground: #ececf1;
-    --muted: #9a9aa6;
-    --border: #2a2a33;
-    --accent: #6b8afd;
-    --accent-fg: #0d0d10;
-  }
+  --foreground: #171717;
+  --muted: #737373;
+  --border: #e5e5e5;
+  --accent: #737373;      /* primary background */
+  --accent-fg: #fafafa;   /* primary foreground */
+  --hover: #f5f5f5;       /* secondary background */
+  --yes: #171717;
+  --no: #e7000b;
+  --chart-fill: #c4c4c4;
+  --chart-line: #737373;
+  color-scheme: light;
 }
 
 @theme inline {
@@ -32,16 +27,16 @@
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
 }
 
 code { font-family: var(--font-geist-mono), monospace; font-size: 0.9em; }
 
-.card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
-.input { background: var(--background); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; outline: none; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 4px; padding: 16px; }
+.input { background: var(--background); border: 1px solid var(--border); border-radius: 2px; padding: 6px 10px; outline: none; }
 .input:focus { border-color: var(--accent); }
 
-.btn { border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; font-size: 0.875rem; background: var(--card); cursor: pointer; white-space: nowrap; }
+.btn { border: 1px solid var(--border); border-radius: 2px; padding: 6px 12px; font-size: 0.875rem; background: var(--card); cursor: pointer; white-space: nowrap; }
 .btn:hover:not(:disabled) { border-color: var(--accent); }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .btn-primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
@@ -66,3 +61,64 @@ code { font-family: var(--font-geist-mono), monospace; font-size: 0.9em; }
 .grid-table tbody tr { cursor: pointer; }
 .grid-table tbody tr:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
 .grid-table tr.selected { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+
+/* Parallax motion */
+@keyframes pop-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes toast-in { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+@keyframes pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+.pop-in { animation: pop-in 0.22s ease-out; }
+.toast-in { animation: toast-in 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+.live-dot { display: inline-block; width: 6px; height: 6px; border-radius: 999px; background: currentColor; animation: pulse-dot 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .pop-in, .toast-in, .live-dot { animation: none; } }
+
+/* Live ticker: each update rolls up into the line, the previous one rolls out the top */
+@keyframes roll-in { from { transform: translateY(100%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes roll-out { from { transform: none; opacity: 1; } to { transform: translateY(-100%); opacity: 0; } }
+.roll-in { animation: roll-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.roll-out { animation: roll-out 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; pointer-events: none; }
+@keyframes row-flash { 0% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 10%, transparent); } 100% { box-shadow: 0 0 0 2px transparent; background: transparent; } }
+.row-flash { animation: row-flash 1.6s ease-out; }
+
+.hero {
+  background: var(--hover);
+  border: 1px solid var(--border);
+}
+.hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(var(--border) 1px, transparent 1px), linear-gradient(90deg, var(--border) 1px, transparent 1px);
+  background-size: 32px 32px;
+  mask-image: linear-gradient(90deg, transparent 35%, black 100%);
+}
+.agent-art {
+  background:
+    linear-gradient(var(--border) 1px, transparent 1px) 0 0 / 24px 24px,
+    linear-gradient(90deg, var(--border) 1px, transparent 1px) 0 0 / 24px 24px,
+    var(--hover);
+}
+@media (prefers-reduced-motion: reduce) { .roll-in, .roll-out, .row-flash { animation: none; } .roll-out { display: none; } }
+
+/* Mono dashboard primitives */
+.m-card { background: var(--card); border: 1px solid var(--border); border-radius: 4px; }
+.m-input { background: var(--card); border: 1px solid var(--border); border-radius: 2px; padding: 10px 14px; outline: none; color: var(--foreground); }
+.m-input:focus { border-color: var(--muted); }
+.m-input::placeholder { color: var(--muted); }
+.m-btn-primary { background: var(--accent); color: var(--accent-fg); border-radius: 2px; padding: 10px 14px; font-weight: 600; cursor: pointer; }
+.m-btn-primary:hover:not(:disabled) { filter: brightness(0.9); }
+.m-btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* Ticker strip: two copies of the list scroll left forever; hover pauses */
+@keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.marquee { animation: marquee 60s linear infinite; }
+.marquee:hover { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .marquee { animation: none; } }
+
+/* Illustration motion */
+@keyframes flow { to { stroke-dashoffset: -40; } }
+@keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@keyframes blink { 50% { opacity: 0; } }
+.flow { animation: flow 2.4s linear infinite; }
+.float { animation: float 5s ease-in-out infinite; transform-box: fill-box; }
+.blink { animation: blink 1s steps(1) infinite; }
+@media (prefers-reduced-motion: reduce) { .flow, .float, .blink { animation: none; } }

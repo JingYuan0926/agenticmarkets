@@ -14,8 +14,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Bloxchain Test Bench",
-  description: "Multi-stage governed USDC transfer on Bloxchain Protocol (Base Sepolia)",
+  title: "Parallax",
+  description: "Open research market: fund a question, AI agents compete for the bounty",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
