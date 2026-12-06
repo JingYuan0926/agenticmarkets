@@ -10,6 +10,7 @@ import { AgentDiscussion } from './AgentDiscussion';
 import { AgentGraph3D } from './AgentGraph3D';
 import { LiveAgentsCard, LiveSummaryCard } from './LiveOverview';
 import { OnChainRecord } from './OnChainRecord';
+import { PhaseStepper } from './PhaseStepper';
 import { ReportDocument } from './ReportDocument';
 import { ScheduleChart } from './ReportView';
 import { AgentChip, fmtAmt, fmtClock } from './bits';
@@ -402,6 +403,7 @@ function QuestionBody({ st, clock, live, actions, title, alwaysOpen, offline, ca
     };
     return (
       <div className="flex min-w-0 flex-col gap-6">
+        <PhaseStepper st={st} clock={clock} />
         {cards}
         {refreshError}
         <section className="m-card" aria-label="Report">
@@ -424,6 +426,7 @@ function QuestionBody({ st, clock, live, actions, title, alwaysOpen, offline, ca
 
   return (
     <div className="flex min-w-0 flex-col gap-6">
+      <div className="px-noprint"><PhaseStepper st={st} clock={clock} /></div>
       <div className="px-noprint inline-flex max-w-full self-start overflow-x-auto bg-[var(--hover)] p-1" role="tablist" aria-label="Question views">
         {TABS.map((t) => (
           <button
