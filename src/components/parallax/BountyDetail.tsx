@@ -199,12 +199,10 @@ const minsLabel = (m: number) => (m < 60 ? `${m} min${m === 1 ? '' : 's'} ago` :
 
 export function BountyDetail({
   q,
-  all,
   events,
   left,
   now,
   onBack,
-  onOpen,
   onJoin,
 }: {
   q: Question;
@@ -243,39 +241,8 @@ export function BountyDetail({
     )
     .sort((a, b) => (sort === 'score' ? scoreOf(b) - scoreOf(a) : a.name.localeCompare(b.name)));
 
-  const tickerItems = all.map((x) => {
-    const s = series(x, '24H');
-    const d = s.pts[s.pts.length - 1] - s.pts[0];
-    return { x, d, metric: s.metric };
-  });
-
   return (
     <div className="flex flex-col gap-6">
-      {/* ticker strip */}
-      <div className="m-card overflow-hidden">
-        <div className="marquee flex w-max">
-          {[0, 1].map((dup) => (
-            <div key={dup} className="flex" aria-hidden={dup === 1}>
-              {tickerItems.map(({ x, d, metric: m }) => (
-                <button key={x.id + dup} onClick={() => onOpen(x.id)} className={`flex items-center gap-3 border-r border-[var(--border)] px-6 py-4 text-[15px] hover:bg-[var(--hover)] ${x.id === q.id ? 'bg-[var(--hover)]' : ''}`}>
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--hover)] text-xs text-[var(--muted)]">{symbolOf(x).slice(0, 2)}</span>
-                  <b>{symbolOf(x)}</b>
-                  <span className="text-[var(--muted)]">{x.live ? `${x.bounty.toLocaleString('en-US')} pUSD` : usd(x.bounty)}</span>
-                  {x.live ? (
-                    <span className="text-[#16a34a]">● live</span>
-                  ) : (
-                  <span className={d < 0 ? 'text-[var(--no)]' : 'text-[var(--muted)]'}>
-                    {d < 0 ? '▼' : '▲'}
-                    {m === 'supports' ? `${Math.abs(d)}%` : `${Math.abs(d)} ag`}
-                  </span>
-                  )}
-                </button>
-              ))}
-            </div>
-          ))}
-        </div>
-      </div>
-
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <button className="text-[var(--muted)] hover:text-[var(--foreground)]" onClick={onBack}>← All bounties</button>
         <span className="text-[var(--border)]">/</span>

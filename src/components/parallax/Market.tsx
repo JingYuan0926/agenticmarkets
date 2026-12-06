@@ -182,7 +182,7 @@ export function Market() {
       {/* ================================================================ header */}
       <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--background)]/90 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center gap-5 px-4 py-3">
-          <Link href="/" className="flex items-center gap-2 font-bold tracking-tight">
+          <Link href="/" className="flex items-center gap-2 font-bold tracking-tight" onClick={() => { setOpenId(null); setTab('all'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>
             <Image src="/parallax-logo.png" alt="Parallax" width={2130} height={330} priority className="h-6 w-auto sm:h-7" />
           </Link>
           <div className="ml-auto flex items-center gap-3">
