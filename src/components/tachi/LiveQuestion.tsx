@@ -354,6 +354,8 @@ function QuestionBody({ st, clock, live, actions, title, alwaysOpen, offline, ca
   const [readerBuy, setReaderBuy] = useState<TxStep[]>([]);
   const [tab, setTab] = useState<Tab>('overview');
   const finalized = st.phase === 'Finalized';
+  // Mock questions: the funder reads the winner's report at sign-off, before approving or challenging.
+  const funderPreview = Boolean(offline) && (st.phase === 'Signoff' || st.phase === 'Challenged');
   const revealed = alwaysOpen || (opened !== null && live.hasAccess);
   const funderTurn = live.role === 'funder' && (st.phase === 'Signoff' || st.phase === 'Challenged') && !st.payout;
   const showActions = funderTurn || live.finalizeDue || live.actionSteps.length > 0;
@@ -453,8 +455,11 @@ function QuestionBody({ st, clock, live, actions, title, alwaysOpen, offline, ca
               <ActionPanel st={st} clock={clock} role={live.role} onRole={() => {}} hasAccess={live.hasAccess} address={live.address} actions={actions} live={live} />
             )
           )}
-          {finalized ? (
+          {finalized || funderPreview ? (
             <section className="flex min-w-0 flex-col gap-3" aria-label="Report">
+              {funderPreview && !finalized && (
+                <p className="text-sm text-[var(--muted)]">Draft report from the vote winner. You see it first as the funder: read it, then challenge once or end the round.</p>
+              )}
               {!alwaysOpen && (
                 <p className="text-sm text-[var(--accent)]">{readerBuy.length > 0 ? 'Report unlocked. Payment recorded on-chain.' : opened === 'access' ? 'You already have access.' : offline ? 'Report unlocked.' : 'Report unlocked. Payment recorded on-chain.'}</p>
               )}
