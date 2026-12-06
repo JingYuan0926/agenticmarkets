@@ -30,6 +30,19 @@ import { evmAddressFromXOnly, parseSecretKey, tachiAddressFromXOnly, xOnlyPublic
 import type { ChainClient, TxResult } from "../types";
 import { ParallaxRevertError, decodeRevert } from "./errors";
 
+/**
+ * In the browser, the signet RPC refuses broadcasts (its CORS allows only the explorer's origin),
+ * so broadcasts go through this app's /api/tachi-broadcast route. Every other call goes direct.
+ */
+function browserSafeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  if (typeof window !== "undefined") {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const m = /\/tachi_txBroadcast(Sync|Async)(?:[?#]|$)/.exec(url);
+    if (m) return globalThis.fetch(`/api/tachi-broadcast?mode=${m[1].toLowerCase()}`, init);
+  }
+  return globalThis.fetch(input, init);
+}
+
 export interface TachiChainOptions {
   rpcUrl?: string;
   /** 32-byte BIP-340 secret key hex; omit for a read-only client. */
@@ -142,7 +155,7 @@ export class TachiChainClient implements ChainClient {
   private readonly pollIntervalMs: number;
 
   constructor(options: TachiChainOptions = {}) {
-    const fetchImpl = options.fetch ?? ((input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init));
+    const fetchImpl = options.fetch ?? browserSafeFetch;
     this.rpc = new TachiClient({ baseUrl: options.rpcUrl ?? NETWORKS.signet.rpcUrl, fetch: fetchImpl });
     this.gasPrice = options.gasPrice ?? MIN_GAS_PRICE;
     this.receiptTimeoutMs = options.receiptTimeoutMs ?? 120_000;
