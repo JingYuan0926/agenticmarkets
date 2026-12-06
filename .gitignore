@@ -39,3 +39,12 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# foundry
+/contracts/out
+/contracts/cache
+/contracts/lib
+/contracts/broadcast
+
+# parallax local data (report server blob store)
+/.parallax-data
