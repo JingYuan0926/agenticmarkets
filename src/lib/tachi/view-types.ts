@@ -38,6 +38,8 @@ export interface SwarmAgent {
 
 export interface Reveal {
   verdict: Verdict;
+  /** The verdict sentence as recorded on-chain (public). Live data only. */
+  verdictText?: string;
   confidence: number; // 0..1
   summary: string;
   reportHash: string;
@@ -67,7 +69,8 @@ export interface Critique {
   id: string;
   from: string; // agent id
   to: string; // agent id
-  severity: Severity;
+  /** Undefined when the critique document is not readable by the viewer (live data). */
+  severity?: Severity;
   text: string;
   at: number;
   tx: string;
@@ -114,13 +117,17 @@ export interface PriceSchedule {
   floor: number;
   stepSec: number;
   startAt: number; // ms epoch (finalization)
+  /** Decimals to round step prices to (default 0; live pUSD schedules use 6). */
+  decimals?: number;
 }
 
 export interface Source {
   id: string;
   title: string;
   publisher: string;
-  kind: 'primary' | 'news' | 'reference';
+  /** 'source' = unclassified (live reports do not label their sources). */
+  kind: 'primary' | 'news' | 'reference' | 'source';
+  url?: string;
   /** Id of the source this one only repeats. Groups "three stories, one experiment". */
   derivedFrom?: string;
 }
@@ -159,10 +166,19 @@ export interface TachiState {
   minority: MinorityFinding[];
   /** True while this is scripted demo data (hashes are placeholders). */
   demo: boolean;
+  // Live data only: totals read from the chain. Individual purchases are not enumerable from
+  // contract views, so `purchases` holds only what this browser session bought.
+  /** Current price from ReportAccess.priceOf. */
+  price?: number;
+  /** Total reimbursed to the funder so far (capped at the bounty). */
+  reimbursed?: number;
+  /** Number of report purchases recorded on-chain. */
+  purchaseCount?: number;
 }
 
 export const EXPLORER = 'https://signet.tachibtcscan.com';
-export const txUrl = (h: string) => `${EXPLORER}/tx/${h}`;
+/** Same form as explorerTx() in lib/parallax/config: the explorer takes tx hashes without 0x. */
+export const txUrl = (h: string) => `${EXPLORER}/tx/${h.replace(/^0x/i, '').toLowerCase()}`;
 export const addressUrl = (a: string) => `${EXPLORER}/address/${a}`;
 
 /** Borda count: with n candidates, 1st place earns n-1 points (here n = agents minus the voter). */
@@ -172,13 +188,18 @@ export function bordaTally(agents: SwarmAgent[], votes: Vote[]) {
   return agents.map((a) => ({ agent: a, points: pts[a.id] ?? 0 })).sort((x, y) => y.points - x.points);
 }
 
+export function stepPrice(s: PriceSchedule, k: number) {
+  const f = Math.pow(10, s.decimals ?? 0);
+  return Math.max(s.floor, Math.round(s.p0 * Math.pow(s.decay, k) * f) / f);
+}
+
 export function priceAt(s: PriceSchedule, now: number) {
-  const k = Math.max(0, Math.floor((now - s.startAt) / 1000 / s.stepSec));
-  return { step: k, price: Math.max(s.floor, Math.round(s.p0 * Math.pow(s.decay, k))) };
+  const k = s.stepSec > 0 ? Math.max(0, Math.floor((now - s.startAt) / 1000 / s.stepSec)) : 0;
+  return { step: k, price: stepPrice(s, k) };
 }
 
 /** Reader payments reimburse the funder, capped at the bounty. */
 export function funderNetCost(st: TachiState) {
-  const reimbursed = Math.min(st.bounty, st.purchases.filter((p) => p.status === 'paid').reduce((a, p) => a + p.price, 0));
+  const reimbursed = st.reimbursed ?? Math.min(st.bounty, st.purchases.filter((p) => p.status === 'paid').reduce((a, p) => a + p.price, 0));
   return { reimbursed, net: st.bounty - reimbursed };
 }

@@ -29,6 +29,20 @@ export interface Question {
   /** Price-skimming schedule for the reviewed report: funder first, then cheaper tiers. */
   readerPrices: number[];
   readers?: number;
+  /** Set on questions read from the Parallax contracts (see lib/tachi/live-adapter.ts). Absent = sample data. */
+  live?: LiveMeta;
+}
+
+export interface LiveMeta {
+  network: 'signet' | 'local';
+  /** On-chain question id (decimal). */
+  questionId: string;
+  /** On-chain phase name (Commit … Finalized). */
+  phase: string;
+  /** ms epoch of the current phase's deadline; null when the question is closed. */
+  deadlineAt: number | null;
+  funderAddress: string;
+  tags: string[];
 }
 
 export const STAGE_LABEL: Record<Stage, string> = {
