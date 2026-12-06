@@ -77,7 +77,8 @@ export function SwarmTimeline({ st, clock, hasAccess }: { st: TachiState; clock:
                 <AgentChip a={ag(s.agentId)} />
                 <span className="ml-auto"><VerdictBadge v={s.reveal!.verdict} confidence={s.reveal!.confidence} /></span>
               </div>
-              {hasAccess ? <p className="mt-2 text-sm">{s.reveal!.summary}</p> : <Locked what="The report" />}
+              {s.reveal!.verdictText && <p className="mt-2 text-sm"><span className="text-[var(--muted)]">On-chain verdict: </span>{s.reveal!.verdictText}</p>}
+              {hasAccess ? s.reveal!.summary && <p className="mt-2 text-sm">{s.reveal!.summary}</p> : <Locked what="The report" />}
               <div className="mt-1 flex flex-wrap gap-x-4"><HashLink hash={s.reveal!.reportHash} tx={false} label="report hash" /><HashLink hash={s.reveal!.tx} label="reveal tx" /></div>
             </div>
           ),
@@ -97,13 +98,15 @@ export function SwarmTimeline({ st, clock, hasAccess }: { st: TachiState; clock:
                 <AgentChip a={ag(c.from)} size={24} sub="" />
                 <span className="text-[var(--muted)]">challenges</span>
                 <AgentChip a={ag(c.to)} size={24} sub="" />
+                {c.severity && (
                 <span
                   className={`ml-auto rounded-full border px-2 py-0.5 text-xs font-semibold ${c.severity === 'high' ? 'border-[#e7000b] text-[#c2000a]' : c.severity === 'medium' ? 'border-amber-600 text-amber-700' : 'border-[var(--border)] text-[var(--muted)]'}`}
                 >
                   {SEVERITY_LABEL[c.severity]} severity
                 </span>
+                )}
               </div>
-              {hasAccess ? <p className="mt-2 border-l-2 border-[var(--border)] pl-3 text-sm">“{c.text}”</p> : <Locked what="Critique text" />}
+              {hasAccess ? c.text && <p className="mt-2 border-l-2 border-[var(--border)] pl-3 text-sm">“{c.text}”</p> : <Locked what="Critique text" />}
               <HashLink hash={c.tx} label="critique tx" />
             </div>
           ),
@@ -163,7 +166,7 @@ export function SwarmTimeline({ st, clock, hasAccess }: { st: TachiState; clock:
                 node: (
                   <div>
                     <div className="flex items-center gap-2 text-sm"><b>Funder challenged the winner</b><span className="ml-auto"><HashLink hash={st.challenge.tx} label="tx" /></span></div>
-                    <p className="mt-1 border-l-2 border-amber-600 pl-3 text-sm">“{st.challenge.text}”</p>
+                    {st.challenge.text ? <p className="mt-1 border-l-2 border-amber-600 pl-3 text-sm">“{st.challenge.text}”</p> : <Locked what="The challenge reason" />}
                   </div>
                 ),
               },
@@ -177,7 +180,7 @@ export function SwarmTimeline({ st, clock, hasAccess }: { st: TachiState; clock:
                 node: (
                   <div>
                     <div className="flex items-center gap-2 text-sm"><AgentChip a={ag(st.challenge.response.agentId)} size={24} sub="" /><span className="text-[var(--muted)]">responded with a correction</span><span className="ml-auto"><HashLink hash={st.challenge.response.tx} label="tx" /></span></div>
-                    <p className="mt-1 border-l-2 border-[var(--border)] pl-3 text-sm">“{st.challenge.response.text}”</p>
+                    {st.challenge.response.text && <p className="mt-1 border-l-2 border-[var(--border)] pl-3 text-sm">“{st.challenge.response.text}”</p>}
                   </div>
                 ),
               },

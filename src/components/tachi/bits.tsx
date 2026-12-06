@@ -9,7 +9,9 @@ export const SEVERITY_LABEL: Record<Severity, string> = { low: 'Low', medium: 'M
 export const shortHash = (x: string) => `${x.slice(0, 6)}…${x.slice(-4)}`;
 
 /** A transaction or content hash: short form, explorer link for txs, full value on hover. */
-export function HashLink({ hash, tx = true, label }: { hash: string; tx?: boolean; label?: string }) {
+export function HashLink({ hash, tx = true, label, href }: { hash: string; tx?: boolean; label?: string; href?: string }) {
+  // Live data: contract views do not expose transaction hashes, so an empty hash renders nothing.
+  if (!hash) return null;
   const body = (
     <>
       {label && <span className="text-[var(--muted)]">{label} </span>}
@@ -17,7 +19,7 @@ export function HashLink({ hash, tx = true, label }: { hash: string; tx?: boolea
     </>
   );
   return tx ? (
-    <a href={txUrl(hash)} target="_blank" rel="noreferrer" title={hash} className="inline-flex items-center gap-1 text-xs text-[var(--muted)] underline-offset-2 hover:text-[var(--foreground)] hover:underline">
+    <a href={href ?? txUrl(hash)} target="_blank" rel="noreferrer" title={hash} className="inline-flex items-center gap-1 text-xs text-[var(--muted)] underline-offset-2 hover:text-[var(--foreground)] hover:underline">
       {body} ↗
     </a>
   ) : (

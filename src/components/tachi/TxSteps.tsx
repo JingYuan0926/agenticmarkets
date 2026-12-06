@@ -10,6 +10,8 @@ export interface TxStep {
   detail?: string;
   status: StepStatus;
   tx?: string;
+  /** Explorer link for `tx` (live flows); defaults to the Tachi signet explorer. */
+  url?: string;
   error?: string;
 }
 
@@ -46,7 +48,7 @@ export function TxSteps({ steps, title }: { steps: TxStep[]; title?: string }) {
                 </div>
               )}
               {s.status === 'done' && s.detail && <div className="text-xs text-[var(--muted)]">{s.detail}</div>}
-              {s.tx && <HashLink hash={s.tx} />}
+              {s.tx && <HashLink hash={s.tx} href={s.url} />}
               {s.status === 'failed' && <div className="mt-1 text-xs text-[#c2000a]">{s.error ?? 'Reverted'} · a reverted transaction still pays gas</div>}
             </div>
           </li>

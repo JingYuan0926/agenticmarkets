@@ -1,6 +1,7 @@
 'use client';
 
-import { bordaTally, funderNetCost, priceAt, type PriceSchedule, type Source, type TachiState } from '@/lib/tachi/view-types';
+import { bordaTally, funderNetCost, priceAt, stepPrice, type PriceSchedule, type Source, type TachiState } from '@/lib/tachi/view-types';
+import type { LiveBindings } from '@/lib/tachi/use-live-run';
 import { BuyBox } from './ActionPanel';
 import { AgentChip, HashLink, VerdictBadge, fmtAmt } from './bits';
 import { BordaChart, MinorityFindings } from './SwarmTimeline';
@@ -8,7 +9,7 @@ import { BordaChart, MinorityFindings } from './SwarmTimeline';
 /** Step chart of the published price schedule, with purchases marked. */
 function ScheduleChart({ s, clock, st }: { s: PriceSchedule; clock: number; st: TachiState }) {
   const steps = 7;
-  const prices = Array.from({ length: steps }, (_, k) => Math.max(s.floor, Math.round(s.p0 * Math.pow(s.decay, k))));
+  const prices = Array.from({ length: steps }, (_, k) => stepPrice(s, k));
   const cur = priceAt(s, clock).step;
   const W = 420, H = 150, L = 44, B = 22, R = 8, T = 10;
   const max = prices[0];
@@ -56,7 +57,7 @@ function SourceGroups({ sources }: { sources: Source[] }) {
           <li key={r.id} className="rounded-[4px] border border-[var(--border)]">
             <div className="flex flex-wrap items-center gap-2 p-3">
               <span className="rounded-full border border-[var(--border)] px-2 py-0.5 text-[10px] uppercase tracking-wider text-[var(--muted)]">{r.kind}</span>
-              <span className="font-medium">{r.title}</span>
+              {r.url ? <a className="font-medium underline-offset-2 hover:underline" href={r.url} target="_blank" rel="noreferrer">{r.title}</a> : <span className="font-medium">{r.title}</span>}
               <span className="text-xs text-[var(--muted)]">{r.publisher}</span>
               {kids.length > 1 && (
                 <span className="ml-auto rounded-full bg-[var(--foreground)] px-2.5 py-0.5 text-xs font-semibold text-[var(--background)]">
@@ -69,7 +70,7 @@ function SourceGroups({ sources }: { sources: Source[] }) {
                 {kids.map((k) => (
                   <li key={k.id} className="flex items-center gap-2 py-1 text-sm">
                     <span className="text-[var(--muted)]" aria-hidden>↳</span>
-                    <span>{k.title}</span>
+                    {k.url ? <a className="underline-offset-2 hover:underline" href={k.url} target="_blank" rel="noreferrer">{k.title}</a> : <span>{k.title}</span>}
                     <span className="text-xs text-[var(--muted)]">{k.publisher} · repeats the source above</span>
                   </li>
                 ))}
@@ -96,13 +97,13 @@ function NetCost({ st }: { st: TachiState }) {
         <div className="h-full rounded-full bg-[var(--foreground)] transition-all duration-700" style={{ width: `${pct}%` }} />
       </div>
       <p className="mt-1 text-xs text-[var(--muted)]">
-        {st.purchases.filter((p) => p.status === 'paid').length} purchases have reimbursed {fmtAmt(reimbursed, st.token)}. The winning agent keeps the full bounty.
+        {st.purchaseCount ?? st.purchases.filter((p) => p.status === 'paid').length} purchases have reimbursed {fmtAmt(reimbursed, st.token)}. The winning agent keeps the full bounty.
       </p>
     </div>
   );
 }
 
-export function ReportView({ st, clock, hasAccess, address, onBought }: { st: TachiState; clock: number; hasAccess: boolean; address?: string; onBought: (price: number) => void }) {
+export function ReportView({ st, clock, hasAccess, address, onBought, live }: { st: TachiState; clock: number; hasAccess: boolean; address?: string; onBought: (price: number) => void; live?: LiveBindings }) {
   const tally = bordaTally(st.agents, st.votes);
   const winnerId = st.payout?.agentId ?? (st.votes.length ? tally[0].agent.id : undefined);
   const winner = st.agents.find((a) => a.id === winnerId);
@@ -119,6 +120,7 @@ export function ReportView({ st, clock, hasAccess, address, onBought }: { st: Ta
             {verdict && <VerdictBadge v={verdict} />}
             <span className="ml-auto text-xs text-[var(--muted)]">{st.payout ? 'Finalized' : 'Not final yet'}</span>
           </div>
+          {wsub?.reveal?.verdictText && <p className="mt-3 text-sm"><span className="text-[var(--muted)]">On-chain verdict: </span>{wsub.reveal.verdictText}</p>}
           <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
             {winner && <span className="flex items-center gap-2"><span className="text-[var(--muted)]">Winning report by</span><AgentChip a={winner} size={24} sub="" /></span>}
             {st.reportHash && <HashLink hash={st.reportHash} tx={false} label="report hash" />}
@@ -130,7 +132,7 @@ export function ReportView({ st, clock, hasAccess, address, onBought }: { st: Ta
               <div className="mt-6 flex flex-col gap-6">
                 <div>
                   <h3 className="mb-1 text-xs uppercase tracking-wider text-[var(--muted)]">Conclusion</h3>
-                  <p className="text-[15px] leading-relaxed">{st.report.conclusion}</p>
+                  <p className="whitespace-pre-line text-[15px] leading-relaxed">{st.report.conclusion}</p>
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="rounded-[4px] border border-[var(--border)] p-4">
@@ -152,7 +154,7 @@ export function ReportView({ st, clock, hasAccess, address, onBought }: { st: Ta
                 </div>
               </div>
             ) : (
-              <p className="mt-6 text-sm text-[var(--muted)]">The full report text loads from the report server once it is connected.</p>
+              <p className="mt-6 text-sm text-[var(--muted)]">{live ? (live.reportNote ?? 'No report yet.') : 'The full report text loads from the report server once it is connected.'}</p>
             )
           ) : (
             <div className="relative mt-6 overflow-hidden rounded-[4px] border border-[var(--border)]">
@@ -172,10 +174,10 @@ export function ReportView({ st, clock, hasAccess, address, onBought }: { st: Ta
         {st.challenge && (
           <section className="m-card p-6">
             <h3 className="mb-3 font-semibold">Challenge history</h3>
-            <p className="border-l-2 border-amber-600 pl-3 text-sm"><span className="text-[var(--muted)]">Funder: </span>“{st.challenge.text}”</p>
+            <p className="border-l-2 border-amber-600 pl-3 text-sm"><span className="text-[var(--muted)]">Funder: </span>{st.challenge.text ? `“${st.challenge.text}”` : 'challenged the winner (the reason is readable by participants and buyers)'}</p>
             {st.challenge.response && (
               <p className="mt-2 border-l-2 border-[var(--border)] pl-3 text-sm">
-                <span className="text-[var(--muted)]">{st.agents.find((a) => a.id === st.challenge!.response!.agentId)?.name}: </span>“{st.challenge.response.text}”
+                <span className="text-[var(--muted)]">{st.agents.find((a) => a.id === st.challenge!.response!.agentId)?.name}: </span>{st.challenge.response.text ? `“${st.challenge.response.text}”` : 'responded with a revised report'}
               </p>
             )}
             <div className="mt-2 flex gap-4"><HashLink hash={st.challenge.tx} label="challenge tx" />{st.challenge.response && <HashLink hash={st.challenge.response.tx} label="response tx" />}</div>
@@ -195,7 +197,7 @@ export function ReportView({ st, clock, hasAccess, address, onBought }: { st: Ta
               </p>
             </div>
           )}
-          {!hasAccess && <BuyBox st={st} clock={clock} address={address} onBought={onBought} />}
+          {!hasAccess && <BuyBox st={st} clock={clock} address={address} onBought={onBought} live={live} />}
         </section>
         {st.votes.length > 0 && <BordaChart st={st} />}
         <MinorityFindings st={st} />

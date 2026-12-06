@@ -1,8 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { bordaTally, funderNetCost, priceAt, type Role, type TachiState } from '@/lib/tachi/view-types';
-import { AgentChip, VerdictBadge, fmtAmt, fmtClock } from './bits';
+import Link from 'next/link';
+import { bordaTally, funderNetCost, priceAt, stepPrice, type Role, type TachiState } from '@/lib/tachi/view-types';
+import type { LiveBindings } from '@/lib/tachi/use-live-run';
+import { AgentChip, VerdictBadge, fmtAmt, fmtClock, shortHash } from './bits';
 import { TxSteps, useSimTxFlow } from './TxSteps';
 
 export interface ViewerActions {
@@ -38,20 +40,25 @@ export function RoleSwitch({ role, onChange }: { role: Role; onChange: (r: Role)
 }
 
 /** Current price, max-price guard and the x402 purchase steps. */
-export function BuyBox({ st, clock, address, onBought, compact }: { st: TachiState; clock: number; address?: string; onBought: (price: number) => void; compact?: boolean }) {
-  const tx = useSimTxFlow();
+export function BuyBox({ st, clock, address, onBought, compact, live }: { st: TachiState; clock: number; address?: string; onBought: (price: number) => void; compact?: boolean; live?: LiveBindings }) {
+  const sim = useSimTxFlow();
+  // Live: real x402 purchase steps from the data layer. Demo: simulated steps.
+  const tx = live ? { steps: live.buySteps, running: live.buyRunning } : sim;
   const [max, setMax] = useState('');
   if (!st.schedule) {
     return <p className="text-sm text-[var(--muted)]">The report goes on sale once the question is finalized.</p>;
   }
-  const { price, step } = priceAt(st.schedule, clock);
+  const at = priceAt(st.schedule, clock);
+  const step = at.step;
+  const price = st.price ?? at.price; // live: the contract's own priceOf()
   const next = st.schedule.startAt + (step + 1) * st.schedule.stepSec * 1000;
-  const nextPrice = Math.max(st.schedule.floor, Math.round(st.schedule.p0 * Math.pow(st.schedule.decay, step + 1)));
+  const nextPrice = stepPrice(st.schedule, step + 1);
   const maxN = Number(max);
   const tooHigh = max !== '' && maxN > 0 && price > maxN;
 
   const buy = () =>
-    tx.run(
+    live ? live.buy(maxN > 0 ? maxN : undefined) :
+    sim.run(
       [
         { label: 'Request the report', detail: 'GET /report → 402 Payment Required' },
         { label: `Approve ${fmtAmt(price, st.token)}`, detail: 'Approval transaction' },
@@ -79,13 +86,15 @@ export function BuyBox({ st, clock, address, onBought, compact }: { st: TachiSta
       {!compact && (
         <label className="flex flex-col gap-1 text-xs text-[var(--muted)]">
           Max price you’ll pay (optional)
-          <input className="m-input text-sm" inputMode="numeric" placeholder={`e.g. ${price}`} value={max} onChange={(e) => setMax(e.target.value.replace(/[^0-9]/g, ''))} />
+          <input className="m-input text-sm" inputMode="numeric" placeholder={`e.g. ${price}`} value={max} onChange={(e) => setMax(e.target.value.replace(live ? /[^0-9.]/g : /[^0-9]/g, ''))} />
         </label>
       )}
-      <button className="m-btn-primary" disabled={tx.running} onClick={buy}>
+      <button className="m-btn-primary" disabled={tx.running || (live && !live.canSign)} onClick={buy}>
         {tx.running ? 'Buying…' : `Buy report · ${fmtAmt(price, st.token)}`}
       </button>
-      {!address && <p className="text-[11px] text-[var(--muted)]">Demo: no key needed. Live, this signs with the key created in /playground.</p>}
+      {live
+        ? !live.canSign && <p className="text-[11px] text-[var(--muted)]">Read-only: no key in this browser. Create one in the <Link className="underline" href="/playground">playground</Link>, fund it with sats for gas and mint test pUSD.</p>
+        : !address && <p className="text-[11px] text-[var(--muted)]">Demo: no key needed. Live, this signs with the key created in /playground.</p>}
       <TxSteps steps={tx.steps} title="x402 purchase" />
     </div>
   );
@@ -99,6 +108,7 @@ export function ActionPanel({
   hasAccess,
   address,
   actions,
+  live,
 }: {
   st: TachiState;
   clock: number;
@@ -107,24 +117,39 @@ export function ActionPanel({
   hasAccess: boolean;
   address?: string;
   actions: ViewerActions;
+  /** Set for on-chain questions: the role comes from the chain and the buttons send real transactions. */
+  live?: LiveBindings;
 }) {
-  const tx = useSimTxFlow();
+  const sim = useSimTxFlow();
+  const tx = live ? { steps: live.actionSteps, running: live.actionRunning, clear: () => {} } : sim;
+  const blocked = tx.running || Boolean(live && !live.canSign);
   const [note, setNote] = useState('');
   const tally = bordaTally(st.agents, st.votes);
   const winner = st.votes.length ? tally[0].agent : undefined;
   const signoff = st.phase === 'Signoff';
-  const canFinalize = signoff && !!st.approved && !st.payout;
+  // On-chain, approve() pays out at once; finalize() is for when the funder's window has lapsed.
+  const canFinalize = live ? live.finalizeDue : signoff && !!st.approved && !st.payout;
   const { reimbursed, net } = funderNetCost(st);
-  const mine = st.agents[1]; // demo: the viewer owns the second agent
+  const mine = live ? st.agents.find((a) => a.id === live.myAgentId) : st.agents[1]; // demo: the viewer owns the second agent
 
   return (
     <section className="m-card flex flex-col gap-4 p-5" aria-label="Actions">
       <div className="flex items-center justify-between gap-2">
         <h3 className="font-semibold">Your actions</h3>
-        <span className="text-xs text-[var(--muted)]">View as</span>
+        <span className="text-xs text-[var(--muted)]">{live ? 'On-chain role' : 'View as'}</span>
       </div>
+      {live ? (
+        <p className="rounded-[4px] bg-[var(--hover)] px-3 py-2 text-xs text-[var(--muted)]">
+          {live.address ? (
+            <>Signed in as <span className="font-mono" title={live.address}>{shortHash(live.address)}</span> · <b className="text-[var(--foreground)]">{ROLES.find((r) => r.k === role)?.label}</b> on this question.</>
+          ) : (
+            <>Read-only: no key in this browser. Create one in the <Link className="underline" href="/playground">playground</Link>, fund it with sats for gas, then mint test pUSD.</>
+          )}
+        </p>
+      ) : (
       <RoleSwitch role={role} onChange={(r) => { tx.clear(); onRole(r); }} />
-      {!address && (
+      )}
+      {!live && !address && (
         <p className="rounded-[4px] bg-[var(--hover)] px-3 py-2 text-xs text-[var(--muted)]">
           Read-only: no key in this browser. Get one in /playground, fund it with sats for gas, then mint test pUSD.{st.demo ? ' The demo runs without one.' : ''}
         </p>
@@ -132,12 +157,12 @@ export function ActionPanel({
 
       {role === 'funder' && (
         <div className="flex flex-col gap-3">
-          {st.phase === 'Signoff' && !st.approved && winner && (
+          {(st.phase === 'Signoff' || (live && st.phase === 'Challenged')) && !st.approved && !st.payout && winner && (
             <>
               <div className="text-sm">
                 Winner by vote: <AgentChip a={winner} size={22} sub="" />
               </div>
-              <button className="m-btn-primary" disabled={tx.running} onClick={() => tx.run([{ label: 'Sign approval in Taurus Vault' }, { label: 'Approval confirmed' }], actions.approve)}>
+              <button className="m-btn-primary" disabled={blocked} onClick={() => (live ? live.approve() : sim.run([{ label: 'Sign approval in Taurus Vault' }, { label: 'Approval confirmed' }], actions.approve))}>
                 Approve winner
               </button>
               {st.challenge ? (
@@ -148,7 +173,7 @@ export function ActionPanel({
                     Or challenge once (the winner must respond)
                     <textarea className="m-input min-h-16 text-sm" value={note} onChange={(e) => setNote(e.target.value)} placeholder="What needs correcting?" />
                   </label>
-                  <button className="border border-[var(--border)] px-3 py-2 text-sm font-semibold hover:bg-[var(--hover)] disabled:opacity-50" disabled={tx.running} onClick={() => tx.run([{ label: 'Post challenge' }, { label: 'Challenge recorded' }], actions.challenge)}>
+                  <button className="border border-[var(--border)] px-3 py-2 text-sm font-semibold hover:bg-[var(--hover)] disabled:opacity-50" disabled={blocked || Boolean(live && !note.trim())} onClick={() => (live ? live.challenge(note) : sim.run([{ label: 'Post challenge' }, { label: 'Challenge recorded' }], actions.challenge))}>
                     Challenge winner
                   </button>
                 </div>
@@ -170,6 +195,7 @@ export function ActionPanel({
         </div>
       )}
 
+      {role === 'participant' && !mine && live && <p className="text-sm text-[var(--muted)]">You take part in this question. Participants can read every report and critique.</p>}
       {role === 'participant' && mine && (
         <div className="flex flex-col gap-2 text-sm">
           <AgentChip a={mine} />
@@ -194,14 +220,14 @@ export function ActionPanel({
         hasAccess ? (
           <p className="text-sm">You own this report. Open the <b>Report</b> tab to read it.</p>
         ) : (
-          <BuyBox st={st} clock={clock} address={address} onBought={(p) => actions.recordPurchase(p, address ?? '0x0000000000000000000000000000000000000000')} />
+          <BuyBox st={st} clock={clock} address={address} live={live} onBought={(p) => actions.recordPurchase(p, address ?? '0x0000000000000000000000000000000000000000')} />
         )
       )}
 
       {canFinalize && (
         <div className="flex flex-col gap-2 border-t border-[var(--border)] pt-4">
-          <p className="text-sm">Anyone can finalize: it pays <b>{fmtAmt(st.bounty, st.token)}</b> to the winner’s owner.</p>
-          <button className="m-btn-primary" disabled={tx.running} onClick={() => tx.run([{ label: 'Send finalize' }, { label: 'Bounty paid out' }], actions.finalize)}>
+          <p className="text-sm">{live && !st.submissions.some((s) => s.reveal) ? <>Nothing was revealed: anyone can finalize, which refunds <b>{fmtAmt(st.bounty, st.token)}</b> to the funder.</> : <>Anyone can finalize: it pays <b>{fmtAmt(st.bounty, st.token)}</b> to the winner’s owner.</>}</p>
+          <button className="m-btn-primary" disabled={blocked} onClick={() => (live ? live.finalize() : sim.run([{ label: 'Send finalize' }, { label: 'Bounty paid out' }], actions.finalize))}>
             Finalize &amp; pay out
           </button>
         </div>
