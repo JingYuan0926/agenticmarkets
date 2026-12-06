@@ -47,15 +47,13 @@ const pusd = (v: bigint) => (Number(v) / 10 ** PUSD_DECIMALS).toLocaleString('en
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /**
- * "Connect wallet" for Tachi signet. Each visitor creates or imports their own key; it is kept in
+ * "Connect wallet" for Tachi signet. Each visitor creates their own key; it is kept in
  * this browser's localStorage and never sent to our server. On localhost only, the team's demo
  * wallet (/api/dev-wallet, needs PARALLAX_DEMO_WALLET=1) is offered as well.
  */
 export function TachiConnect() {
   const { ready, address, balance, network, client, refreshBalance } = useParallax();
   const [open, setOpen] = useState(false);
-  const [mode, setMode] = useState<'menu' | 'import'>('menu');
-  const [importText, setImportText] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -119,12 +117,11 @@ export function TachiConnect() {
   if (!address) {
     return (
       <div className="relative" ref={box}>
-        <button className="btn btn-primary" onClick={() => { reset(); setMode('menu'); setOpen((o) => !o); }}>
+        <button className="btn btn-primary" onClick={() => { reset(); setOpen((o) => !o); }}>
           Connect wallet
         </button>
         {open && (
           <div className={panel}>
-            {mode === 'menu' ? (
               <div className="flex flex-col gap-2">
                 <button
                   className={item}
@@ -133,10 +130,6 @@ export function TachiConnect() {
                 >
                   <b>Create a new wallet</b>
                   <div className={muted}>A new Tachi signet key, made and kept in this browser.</div>
-                </button>
-                <button className={item} disabled={!!busy} onClick={() => { reset(); setMode('import'); }}>
-                  <b>Import a key</b>
-                  <div className={muted}>Paste a 32-byte secret key in hex.</div>
                 </button>
                 {local && (
                   <button
@@ -156,42 +149,8 @@ export function TachiConnect() {
                     <div className={muted}>Localhost only. The team&apos;s funded test wallet.</div>
                   </button>
                 )}
-                <p className={muted}>Test network only. Your key never leaves this browser. Do not use a key that holds real funds.</p>
+                <p className={muted}>Test network only. The key stays in this browser. Use Back up key to save it.</p>
               </div>
-            ) : (
-              <form
-                className="flex flex-col gap-2"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  reset();
-                  try {
-                    const hex = importText.trim().replace(/^0x/, '');
-                    parseSecretKey(hex);
-                    storeKey(hex);
-                    setImportText('');
-                    setOpen(false);
-                  } catch (err) {
-                    setError(errText(err));
-                  }
-                }}
-              >
-                <label className="text-xs font-semibold" htmlFor="tachi-import">Secret key (hex)</label>
-                <input
-                  id="tachi-import"
-                  className="input font-mono text-xs"
-                  type="password"
-                  autoComplete="off"
-                  spellCheck={false}
-                  placeholder="64 hex characters"
-                  value={importText}
-                  onChange={(e) => setImportText(e.target.value)}
-                />
-                <div className="flex gap-2">
-                  <button className="btn btn-primary" type="submit">Import</button>
-                  <button className="btn" type="button" onClick={() => { reset(); setMode('menu'); }}>Back</button>
-                </div>
-              </form>
-            )}
             {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
           </div>
         )}
