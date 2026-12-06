@@ -65,6 +65,8 @@ export interface Submission {
   commitTx: string;
   reveal?: Reveal;
   revisions: Revision[];
+  /** Sources cited by the latest readable report (live data; empty or absent when the report is not readable). */
+  sources?: Source[];
 }
 
 export interface Critique {

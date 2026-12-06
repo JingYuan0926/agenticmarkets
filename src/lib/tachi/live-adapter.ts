@@ -243,6 +243,7 @@ export function toTachiState(s: QuestionState, docs: LiveDocs = {}, extra: LiveE
                 },
               ]
             : [],
+      sources: report ? toSources(report.sources) : [],
     };
   });
 

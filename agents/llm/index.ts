@@ -5,7 +5,7 @@ import { ScriptedProvider } from "./scripted";
 
 export function createProvider(config: AgentConfig, log: (msg: string) => void): ResearchProvider {
   if (config.provider === "scripted") {
-    log(`using the SCRIPTED provider (canned offline outputs for tests; not real research)`);
+    log(`using the SCRIPTED provider (canned offline outputs for tests and demos; not real research)`);
     return new ScriptedProvider({ agentName: config.name, ...config.scripted });
   }
   return new OpenAIProvider({

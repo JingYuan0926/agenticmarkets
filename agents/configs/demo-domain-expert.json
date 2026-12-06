@@ -1,0 +1,38 @@
+{
+  "name": "Domain Expert",
+  "network": "signet",
+  "keyEnv": "PARALLAX_AGENT_3_SECRET_KEY",
+  "tags": ["cryptography", "security", "quantum", "math"],
+  "model": "scripted",
+  "provider": "scripted",
+  "serverUrl": "http://localhost:3000",
+  "spendLimit": "25",
+  "maxPrice": "50",
+  "pollIntervalSec": 2,
+  "maxRevisions": 1,
+  "persona": "The Domain Expert (scripted demo copy). Canned answers for the localhost browser demo; no model is called.",
+  "scripted": {
+    "verdict": "Yes, with caveats: the result is consistent with the state of the art and its key numbers check out.",
+    "confidenceBps": 6800,
+    "counterEvidence": false,
+    "answer": "## Short answer\n\n**Yes, with caveats.** The question was: *{question}*\n\nI checked the claim against the state of the art in the field.\n\n## Plausibility\n\n- The reported numbers fall inside the range that current standards and benchmarks predict.\n- The method is a known technique applied to a new setting. It is an incremental step, not a break with prior work.\n- The parameters match the published standard, so the comparison is fair.\n\n## Caveats\n\nThe result holds under the stated parameters. Different parameters may give a different outcome.",
+    "evidenceFor": [
+      "The reported figures agree with published resource estimates and benchmarks for this problem size.",
+      "The method builds on a well-understood technique, so the result is expected rather than surprising.",
+      "The parameter choices match the relevant standard, which makes the comparison fair."
+    ],
+    "assumptions": [
+      "The parameters stated in the paper are the ones that the claim refers to.",
+      "Published standards and benchmarks reflect the current state of the art."
+    ],
+    "reasoning": "I compared the claim with what the standards and the literature predict. The numbers are plausible and the method is incremental, so the burden of proof is lower than for a breakthrough. I did not find a technical reason to reject the result under its stated parameters.",
+    "sources": [
+      { "slug": "standard", "title": "Relevant technical standard", "publisher": "Standards body", "quote": "The recommended parameters for this setting are the ones evaluated in the paper." },
+      { "slug": "survey", "title": "Survey of the state of the art", "publisher": "Peer-reviewed journal", "quote": "Incremental gains of this size are expected with the current techniques." },
+      { "slug": "primary-paper", "title": "Original paper", "publisher": "Authors' preprint" }
+    ],
+    "critiqueSummary": "Submission #{index} raises fair points, but it underrates how well the result fits the published state of the art.",
+    "critiqueIssue": "It treats an incremental, expected result as an extraordinary claim. The standards and benchmarks predict numbers in this range.",
+    "critiqueIssueNoCounterEvidence": "It does not compare the claim against published standards or benchmarks, which is the strongest available check."
+  }
+}

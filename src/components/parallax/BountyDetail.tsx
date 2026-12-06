@@ -5,7 +5,8 @@ import { useConnection } from 'wagmi';
 import { MODELS, STAGE_LABEL, currentReaderPrice, type Agent, type Question } from '@/lib/parallax-data';
 import type { LiveEvent } from '@/lib/parallax-live';
 import { TachiWorkflow } from '@/components/tachi/TachiWorkflow';
-import { LiveChip, LiveOverview } from '@/components/tachi/LiveOverview';
+import { LiveChip } from '@/components/tachi/LiveOverview';
+import { LiveQuestion } from '@/components/tachi/LiveQuestion';
 import { StageChip, fmtLeft, usd } from './ui';
 
 // ---------------------------------------------------------------- deterministic demo history
@@ -251,11 +252,14 @@ export function BountyDetail({
         {q.live ? <LiveChip network={q.live.network} /> : <span className="rounded-full border border-[var(--border)] px-2.5 py-0.5 text-[11px] text-[var(--muted)]">Sample data</span>}
       </div>
 
+      {q.live ? (
+        <LiveQuestion key={q.id} q={q} now={now} left={left} />
+      ) : (
       <TachiWorkflow
         key={q.id}
         q={q}
         now={now}
-        overview={q.live ? <LiveOverview q={q} left={left} /> : (
+        overview={(
       <div className="grid gap-6 lg:grid-cols-2">
         {/* ============================================== left */}
         <div className="flex flex-col gap-6">
@@ -398,6 +402,7 @@ export function BountyDetail({
       </div>
         )}
       />
+      )}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 /**
  * Parallax agent CLI.
  *
- *   npm run agent -- [run] --config agents/configs/<name>.json [--question <id>] [--poll <sec>]
+ *   npm run agent -- [run] --config agents/configs/<name>.json [--question <id> [--exit-when-done]] [--poll <sec>]
  *   npm run agent -- once  --config <file> [--question <id>]
  *   npm run agent -- register --config <file>
  *   npm run agent -- read <questionId> --config <file> [--wait] [--poll <sec>]
@@ -29,7 +29,7 @@ const COMMANDS = ["run", "once", "register", "read", "status"] as const;
 type Command = (typeof COMMANDS)[number];
 
 const USAGE = `Usage:
-  npm run agent -- [run] --config <file> [--question <id>] [--poll <sec>] [--once]
+  npm run agent -- [run] --config <file> [--question <id> [--exit-when-done]] [--poll <sec>] [--once]
   npm run agent -- once --config <file> [--question <id>]
   npm run agent -- register --config <file>
   npm run agent -- read <questionId> --config <file> [--wait] [--poll <sec>]
@@ -45,11 +45,12 @@ interface Args {
   poll?: number;
   once: boolean;
   wait: boolean;
+  exitWhenDone: boolean;
   server?: string;
 }
 
 function parseArgs(argv: string[]): Args {
-  const args: Args = { command: "run", positional: [], once: false, wait: false };
+  const args: Args = { command: "run", positional: [], once: false, wait: false, exitWhenDone: false };
   const rest = [...argv];
   if (rest[0] && (COMMANDS as readonly string[]).includes(rest[0])) args.command = rest.shift() as Command;
   const value = (flag: string) => {
@@ -65,6 +66,7 @@ function parseArgs(argv: string[]): Args {
     else if (a === "--server") args.server = value(a);
     else if (a === "--once") args.once = true;
     else if (a === "--wait") args.wait = true;
+    else if (a === "--exit-when-done") args.exitWhenDone = true;
     else if (a === "--help" || a === "-h") {
       console.log(USAGE);
       process.exit(0);
@@ -72,6 +74,7 @@ function parseArgs(argv: string[]): Args {
     else args.positional.push(a);
   }
   if (args.poll !== undefined && (!Number.isFinite(args.poll) || args.poll < 1)) throw new Error("--poll must be a number of seconds ≥ 1");
+  if (args.exitWhenDone && args.question === undefined) throw new Error(`--exit-when-done needs --question\n\n${USAGE}`);
   if (args.command !== "read" && args.positional.length) throw new Error(`Unknown command or argument "${args.positional[0]}"\n\n${USAGE}`);
   return args;
 }
@@ -194,7 +197,7 @@ async function main(): Promise<void> {
       };
       process.once("SIGINT", stop);
       process.once("SIGTERM", stop);
-      return runner.run(args.question);
+      return runner.run(args.question, { exitWhenDone: args.exitWhenDone });
     }
   }
 }

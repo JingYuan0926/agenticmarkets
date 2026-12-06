@@ -1,6 +1,7 @@
 'use client';
 
 import { explorerAddress, explorerTx } from '@/lib/parallax/config';
+import { useState } from 'react';
 import { describeEvent, type ParallaxEvent } from '@/lib/parallax/events';
 import type { LiveBindings } from '@/lib/tachi/use-live-run';
 import type { TachiState } from '@/lib/tachi/view-types';
@@ -29,7 +30,8 @@ type Row = { key: string; height: number; at: number; text: string; tx: string; 
  * Every on-chain step of a live question, in chain order, each with its transaction on the Tachi
  * explorer; then the participants' addresses. Read from the contracts' event logs.
  */
-export function OnChainRecord({ st, live }: { st: TachiState; live: LiveBindings }) {
+export function OnChainRecord({ st, live, collapseAfter }: { st: TachiState; live: LiveBindings; /** Show only this many steps until expanded. */ collapseAfter?: number }) {
+  const [expanded, setExpanded] = useState(false);
   const events = live.events;
   const agentName = (id: string | undefined) => st.agents.find((a) => a.id === id)?.name || (id && live.registrations.get(id)?.name) || `Agent #${id ?? '?'}`;
   const indexAgent = new Map((events ?? []).filter((e) => e.kind === 'Committed').map((e) => [e.index, e.agentId]));
@@ -59,6 +61,8 @@ export function OnChainRecord({ st, live }: { st: TachiState; live: LiveBindings
   }
   // Logged steps are already in chain order; the stable sort slots refused buys in by block height.
   rows.sort((a, b) => a.height - b.height);
+  const collapsed = !expanded && collapseAfter !== undefined && rows.length > collapseAfter;
+  const shownRows = collapsed ? rows.slice(0, collapseAfter) : rows;
 
   return (
     <section className="m-card" aria-label="On-chain record">
@@ -72,7 +76,7 @@ export function OnChainRecord({ st, live }: { st: TachiState; live: LiveBindings
         <p className="px-5 py-4 text-sm text-[var(--muted)]">No events for this question yet.</p>
       ) : (
         <ol className="divide-y divide-[var(--border)]">
-          {rows.map((r) => (
+          {shownRows.map((r) => (
             <li key={r.key} className={`flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-2.5 text-sm ${r.tone === 'refused' ? 'bg-[#e7000b0d]' : ''}`}>
               <span className="w-36 shrink-0 font-mono text-[11px] text-[var(--muted)]">{when(r.at)}</span>
               <span className={`min-w-0 flex-1 ${r.tone === 'refused' ? 'text-[#c2000a]' : r.tone === 'money' ? 'font-medium' : ''}`}>{r.text}</span>
@@ -80,6 +84,11 @@ export function OnChainRecord({ st, live }: { st: TachiState; live: LiveBindings
             </li>
           ))}
         </ol>
+      )}
+      {collapseAfter !== undefined && rows.length > collapseAfter && (
+        <button className="w-full border-t border-[var(--border)] px-5 py-2 text-left text-xs text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--foreground)]" onClick={() => setExpanded((x) => !x)} aria-expanded={expanded}>
+          {expanded ? 'Show fewer steps' : `Show all ${rows.length} steps`}
+        </button>
       )}
       {live.eventsError && events !== null && <p className="border-t border-[var(--border)] px-5 py-2 text-[11px] text-[#c2000a]">Last log refresh failed: {live.eventsError}</p>}
 

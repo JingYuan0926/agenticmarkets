@@ -56,13 +56,35 @@ export const AgentConfigSchema = z.object({
   maxRevisions: z.number().int().min(0).max(5).default(1),
   /** pUSD is a test token with a public mint: mint any shortfall for stakes / purchases. */
   autoMintPusd: z.boolean().default(false),
-  /** Only for provider "scripted" (tests / local E2E): the canned stance. */
+  /** Only for provider "scripted" (tests / local E2E / localhost demo): the canned stance. */
   scripted: z
     .object({
       verdict: z.string().optional(),
       confidenceBps: z.number().int().min(0).max(10000).optional(),
       /** Whether the canned report lists counter-evidence (peers flag its absence as a major point). Default: per-agent seed. */
       counterEvidence: z.boolean().optional(),
+      /** Hand-written report texts (demo configs). Setting `answer` switches the report to these texts; "{question}" becomes the question. */
+      answer: z.string().min(1).optional(),
+      evidenceFor: z.array(z.string().min(1)).optional(),
+      evidenceAgainst: z.array(z.string().min(1)).optional(),
+      assumptions: z.array(z.string().min(1)).optional(),
+      reasoning: z.string().optional(),
+      /** Canned sources; URLs are always generated on the reserved .invalid host from `slug`. */
+      sources: z
+        .array(
+          z.object({
+            slug: z.string().regex(/^[a-z0-9-]+$/, "lowercase letters, digits and dashes"),
+            title: z.string().min(1),
+            publisher: z.string().optional(),
+            quote: z.string().optional(),
+            derivedFrom: z.string().optional(),
+          }),
+        )
+        .optional(),
+      /** Critique texts; "{index}" in the summary becomes the target submission index. */
+      critiqueSummary: z.string().min(1).optional(),
+      critiqueIssue: z.string().min(1).optional(),
+      critiqueIssueNoCounterEvidence: z.string().min(1).optional(),
     })
     .optional(),
 });
