@@ -1,7 +1,7 @@
 /**
  * Deploys pUSD, the AgentRegistry and ResearchMarket routers (with their facets) and ReportAccess
  * over any ChainClient, wires the registry's callers and verifies the wiring. Shared by
- * scripts/parallax/deploy.ts (writes lib/parallax/deployments/<network>.json) and the local E2E
+ * scripts/parallax/deploy.ts (writes src/lib/parallax/deployments/<network>.json) and the local E2E
  * (keeps the deployment in memory). Node only: reads bytecode from contracts/out.
  *
  * Constructor arguments are resolved by name (`token_`, `registry_`, `writeFacet_`, or
@@ -11,8 +11,8 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { encodeDeployData, encodeFunctionData, type Abi, type Address, type Hex } from "viem";
-import { accessAbi, marketAbi, registryAbi } from "../../lib/parallax/abi";
-import type { ChainClient, Deployment, TxResult } from "../../lib/parallax/types";
+import { accessAbi, marketAbi, registryAbi } from "../../src/lib/parallax/abi";
+import type { ChainClient, Deployment, TxResult } from "../../src/lib/parallax/types";
 
 export const REPO_ROOT = path.resolve(__dirname, "../..");
 const OUT_DIR = path.join(REPO_ROOT, "contracts/out");

@@ -1,5 +1,5 @@
 /**
- * Builds the contracts and writes lib/parallax/abi.ts (`as const` ABIs for viem).
+ * Builds the contracts and writes src/lib/parallax/abi.ts (`as const` ABIs for viem).
  *
  *   npm run parallax:abi              # forge build (retrying while sources are mid-edit), then generate
  *   npm run parallax:abi -- --no-build
@@ -18,7 +18,7 @@ import { erc20Abi, type Abi } from "viem";
 const ROOT = path.resolve(__dirname, "../..");
 const CONTRACTS_DIR = path.join(ROOT, "contracts");
 const OUT_DIR = path.join(CONTRACTS_DIR, "out");
-const ABI_FILE = path.join(ROOT, "lib/parallax/abi.ts");
+const ABI_FILE = path.join(ROOT, "src/lib/parallax/abi.ts");
 
 const BUILD_ATTEMPTS = 6;
 const BUILD_RETRY_MS = 20_000;

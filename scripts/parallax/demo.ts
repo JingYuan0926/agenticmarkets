@@ -23,12 +23,12 @@ import type { AgentLogger } from "../../agents/log";
 import { readReport } from "../../agents/reader";
 import { AgentRunner } from "../../agents/runner";
 import { AgentStateStore } from "../../agents/state";
-import { accessAbi } from "../../lib/parallax/abi";
-import { ParallaxClient, createParallaxClient } from "../../lib/parallax/client";
-import { explorerTx } from "../../lib/parallax/config";
-import { ParallaxHttp } from "../../lib/parallax/http";
-import { createSigner } from "../../lib/parallax/signer";
-import { PHASE_NAMES, Phase, type ChallengeDoc, type CriteriaDoc, type TxResult } from "../../lib/parallax/types";
+import { accessAbi } from "../../src/lib/parallax/abi";
+import { ParallaxClient, createParallaxClient } from "../../src/lib/parallax/client";
+import { explorerTx } from "../../src/lib/parallax/config";
+import { ParallaxHttp } from "../../src/lib/parallax/http";
+import { createSigner } from "../../src/lib/parallax/signer";
+import { PHASE_NAMES, Phase, type ChallengeDoc, type CriteriaDoc, type TxResult } from "../../src/lib/parallax/types";
 
 const NETWORK = "signet" as const;
 const PUSD = BigInt(1_000_000);

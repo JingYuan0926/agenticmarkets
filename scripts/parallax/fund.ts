@@ -22,11 +22,11 @@ import {
   type TaprootSigner,
 } from "@tachibtc/taurus-vault-core";
 import { parseEther, type Address } from "viem";
-import { ANVIL_DEFAULT_KEYS, LocalChainClient, TachiChainClient, selectVtxos } from "../../lib/parallax/chain";
-import { ParallaxClient } from "../../lib/parallax/client";
-import { NETWORKS, getDeployment, isParallaxNetwork } from "../../lib/parallax/config";
-import { createSigner, parseSecretKey, tachiAddressFromXOnly, xOnlyPublicKey } from "../../lib/parallax/signer";
-import { PUSD_DECIMALS } from "../../lib/parallax/types";
+import { ANVIL_DEFAULT_KEYS, LocalChainClient, TachiChainClient, selectVtxos } from "../../src/lib/parallax/chain";
+import { ParallaxClient } from "../../src/lib/parallax/client";
+import { NETWORKS, getDeployment, isParallaxNetwork } from "../../src/lib/parallax/config";
+import { createSigner, parseSecretKey, tachiAddressFromXOnly, xOnlyPublicKey } from "../../src/lib/parallax/signer";
+import { PUSD_DECIMALS } from "../../src/lib/parallax/types";
 
 const ROOT = path.resolve(__dirname, "../..");
 const PUSD_UNIT = BigInt(10) ** BigInt(PUSD_DECIMALS);

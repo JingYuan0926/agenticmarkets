@@ -24,15 +24,15 @@ import { createProvider } from "../../agents/llm";
 import type { AgentLogger } from "../../agents/log";
 import { readReport, SpendLimitRejectedError, type ReportFetcher } from "../../agents/reader";
 import { AgentRunner, fmtPusd } from "../../agents/runner";
-import { accessAbi, marketAbi } from "../../lib/parallax/abi";
-import { ANVIL_DEFAULT_KEYS, LocalChainClient } from "../../lib/parallax/chain";
-import { ParallaxClient } from "../../lib/parallax/client";
-import { hashDocument } from "../../lib/parallax/documents";
-import { PARALLAX_AUTH_HEADER, PAYMENT_HEADER, PAYMENT_RESPONSE_HEADER, ParallaxHttp, ParallaxHttpError } from "../../lib/parallax/http";
-import { createParallaxHandlers } from "../../lib/parallax/server/handlers";
-import { HttpError, type ServerContext } from "../../lib/parallax/server/context";
-import { DocumentStore } from "../../lib/parallax/server/store";
-import { createSigner } from "../../lib/parallax/signer";
+import { accessAbi, marketAbi } from "../../src/lib/parallax/abi";
+import { ANVIL_DEFAULT_KEYS, LocalChainClient } from "../../src/lib/parallax/chain";
+import { ParallaxClient } from "../../src/lib/parallax/client";
+import { hashDocument } from "../../src/lib/parallax/documents";
+import { PARALLAX_AUTH_HEADER, PAYMENT_HEADER, PAYMENT_RESPONSE_HEADER, ParallaxHttp, ParallaxHttpError } from "../../src/lib/parallax/http";
+import { createParallaxHandlers } from "../../src/lib/parallax/server/handlers";
+import { HttpError, type ServerContext } from "../../src/lib/parallax/server/context";
+import { DocumentStore } from "../../src/lib/parallax/server/store";
+import { createSigner } from "../../src/lib/parallax/signer";
 import {
   Phase,
   PHASE_NAMES,
@@ -43,7 +43,7 @@ import {
   type SubmissionReport,
   type TxResult,
   type X402PaymentResponse,
-} from "../../lib/parallax/types";
+} from "../../src/lib/parallax/types";
 import { deployParallax } from "./deployer";
 
 const KEEP = process.argv.includes("--keep");

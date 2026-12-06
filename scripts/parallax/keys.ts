@@ -10,7 +10,7 @@ import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs
 import path from "node:path";
 import { schnorr } from "@noble/curves/secp256k1.js";
 import { bytesToHex } from "viem";
-import { createSigner, tachiAddressFromXOnly, xOnlyPublicKey, parseSecretKey } from "../../lib/parallax/signer";
+import { createSigner, tachiAddressFromXOnly, xOnlyPublicKey, parseSecretKey } from "../../src/lib/parallax/signer";
 
 const ROOT = path.resolve(__dirname, "../..");
 const ENV_FILE = path.join(ROOT, ".env.local");

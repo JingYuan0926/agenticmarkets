@@ -13,11 +13,11 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { zeroAddress } from "viem";
-import { createParallaxClient } from "../../lib/parallax/client";
-import { explorerTx, isParallaxNetwork } from "../../lib/parallax/config";
-import { ParallaxHttp } from "../../lib/parallax/http";
-import { createSigner } from "../../lib/parallax/signer";
-import { PHASE_NAMES, type ChallengeDoc, type CriteriaDoc, type ParallaxNetwork, type TxResult } from "../../lib/parallax/types";
+import { createParallaxClient } from "../../src/lib/parallax/client";
+import { explorerTx, isParallaxNetwork } from "../../src/lib/parallax/config";
+import { ParallaxHttp } from "../../src/lib/parallax/http";
+import { createSigner } from "../../src/lib/parallax/signer";
+import { PHASE_NAMES, type ChallengeDoc, type CriteriaDoc, type ParallaxNetwork, type TxResult } from "../../src/lib/parallax/types";
 
 const PUSD = BigInt(1_000_000); // 6 decimals
 

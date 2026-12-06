@@ -1,6 +1,6 @@
 /**
  * Deploy pUSD, the AgentRegistry and ResearchMarket routers (with their facets) and ReportAccess,
- * wire the registry's callers and record the addresses in lib/parallax/deployments/<network>.json.
+ * wire the registry's callers and record the addresses in src/lib/parallax/deployments/<network>.json.
  *
  *   npm run parallax:deploy -- --network local    # anvil (first default key unless PARALLAX_LOCAL_DEPLOYER_KEY)
  *   npm run parallax:deploy -- --network signet   # Tachi signet, key = TACHI_TEST_SECRET_KEY from .env.local
@@ -10,9 +10,9 @@
  */
 import { existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { ANVIL_DEFAULT_KEYS, LocalChainClient, TachiChainClient } from "../../lib/parallax/chain";
-import { NETWORKS, explorerContract, isParallaxNetwork } from "../../lib/parallax/config";
-import type { ChainClient } from "../../lib/parallax/types";
+import { ANVIL_DEFAULT_KEYS, LocalChainClient, TachiChainClient } from "../../src/lib/parallax/chain";
+import { NETWORKS, explorerContract, isParallaxNetwork } from "../../src/lib/parallax/config";
+import type { ChainClient } from "../../src/lib/parallax/types";
 import { REPO_ROOT, assertDeployableOnTachi, deployOrder, deployParallax } from "./deployer";
 
 function loadEnvLocal() {
@@ -52,7 +52,7 @@ async function main() {
   }
 
   const deployment = await deployParallax(chain);
-  const outFile = path.join(REPO_ROOT, "lib/parallax/deployments", `${network}.json`);
+  const outFile = path.join(REPO_ROOT, "src/lib/parallax/deployments", `${network}.json`);
   writeFileSync(outFile, `${JSON.stringify(deployment, null, 2)}\n`);
   console.log(`wrote ${path.relative(REPO_ROOT, outFile)}`);
   if (network === "signet") {
