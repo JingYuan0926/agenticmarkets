@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Question } from '@/lib/parallax-data';
-import { useTachiRun } from '@/lib/tachi/demo-run';
 import { useLiveRun, type LiveBindings } from '@/lib/tachi/use-live-run';
-import { funderNetCost, priceAt, stepPrice, type TachiState } from '@/lib/tachi/view-types';
+import { DEFAULT_CHALLENGE, useTachiRun } from '@/lib/tachi/demo-run';
+import { bordaTally, funderNetCost, priceAt, stepPrice, type TachiState } from '@/lib/tachi/view-types';
 import { ActionPanel, type ViewerActions } from './ActionPanel';
 import { AgentDiscussion } from './AgentDiscussion';
 import { AgentGraph3D } from './AgentGraph3D';
@@ -211,7 +211,7 @@ function LiveQuestionMock({ q, now }: { q: Question; now: number | null }) {
     buySteps: purchase.steps,
     buyRunning: purchase.running,
     approve: () => void act.run(['Sign the approval', 'Approval recorded · bounty released'], approve),
-    challenge: () => void act.run(['Post the challenge', 'Challenge recorded'], challenge),
+    challenge: (reason?: string) => void act.run(['Post the challenge', 'Challenge recorded'], () => challenge(reason)),
     finalize: () => void act.run(['Send finalize', 'Bounty paid out'], finalize),
     buy: () =>
       void purchase.run(['Request the report · 402 Payment Required', `Approve ${st.token}`, `Pay ${fmtAmt(price, st.token)}`, 'Retry with the payment receipt · report unlocked'], () => {
@@ -446,8 +446,12 @@ function QuestionBody({ st, clock, live, actions, title, alwaysOpen, offline, ca
         <>
           {cards}
           {st.phase === 'Commit' && <SendAgent questionId={live.questionId} title={title} />}
-          {showActions && (
-            <ActionPanel st={st} clock={clock} role={live.role} onRole={() => {}} hasAccess={live.hasAccess} address={live.address} actions={actions} live={live} />
+          {offline ? (
+            <SignoffBar st={st} live={live} />
+          ) : (
+            showActions && (
+              <ActionPanel st={st} clock={clock} role={live.role} onRole={() => {}} hasAccess={live.hasAccess} address={live.address} actions={actions} live={live} />
+            )
           )}
           {finalized ? (
             <section className="flex min-w-0 flex-col gap-3" aria-label="Report">
@@ -554,5 +558,72 @@ function SendAgent({ questionId, title }: { questionId: string | number | bigint
       </div>
       <button className="btn btn-primary" onClick={copy}>Copy agent skill</button>
     </div>
+  );
+}
+
+/**
+ * Mock questions: the round waits for the funder at sign-off. "Challenge once" opens a dialog for the
+ * challenge text; "End round" approves the winner and pays the bounty.
+ */
+function SignoffBar({ st, live }: { st: TachiState; live: LiveBindings }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState(DEFAULT_CHALLENGE);
+  const winner = st.payout ? st.agents.find((a) => a.id === st.payout?.agentId) : bordaTally(st.agents, st.votes)[0]?.agent;
+  const waiting = st.phase === 'Signoff' && !st.approved && !st.payout;
+  if (!waiting && live.actionSteps.length === 0) {
+    return st.phase === 'Challenged' ? <p className="m-card px-5 py-4 text-sm">Waiting for the winner to answer your challenge…</p> : null;
+  }
+  return (
+    <section className="m-card flex flex-col gap-3 p-5" aria-label="Funder sign-off">
+      {waiting && (
+        <>
+          <div>
+            <h2 className="text-lg font-semibold">Your sign-off</h2>
+            <p className="text-sm text-[var(--muted)]">
+              The swarm voted{winner ? <> for <b className="text-[var(--foreground)]">{winner.name}</b></> : null}. Approve the result, or challenge it once before the bounty is paid.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {!st.challenge && (
+              <button className="btn px-4 py-2" style={{ borderColor: 'var(--accent)', color: 'var(--accent)' }} disabled={live.actionRunning} onClick={() => setOpen(true)}>
+                Challenge once
+              </button>
+            )}
+            <button className="btn btn-primary px-4 py-2" disabled={live.actionRunning} onClick={() => live.approve()}>
+              End round · pay the winner
+            </button>
+          </div>
+          {st.challenge && <p className="text-xs text-[var(--muted)]">You have used your one challenge. The winner posted a correction.</p>}
+        </>
+      )}
+      {live.actionSteps.length > 0 && <TxSteps steps={live.actionSteps} title="Sign-off" />}
+      {open && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm" onClick={() => setOpen(false)}>
+          <div className="w-full max-w-lg rounded-md border border-[var(--border)] bg-[var(--card)] p-5 shadow-2xl" role="dialog" aria-modal="true" aria-label="Challenge the winner" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-lg font-semibold">Challenge the winner</h3>
+            <p className="mt-1 text-sm text-[var(--muted)]">
+              You can challenge once. {winner ? `${winner.name} must` : 'The winner must'} answer with a correction before the bounty is paid.
+            </p>
+            <label className="mt-4 flex flex-col gap-1 text-sm">
+              <span className="text-[var(--muted)]">What should the winner explain or correct?</span>
+              <textarea className="input min-h-28" value={text} onChange={(e) => setText(e.target.value)} />
+            </label>
+            <div className="mt-4 flex justify-end gap-2">
+              <button className="btn px-4 py-2" onClick={() => setOpen(false)}>Cancel</button>
+              <button
+                className="btn btn-primary px-4 py-2"
+                disabled={!text.trim()}
+                onClick={() => {
+                  setOpen(false);
+                  live.challenge(text);
+                }}
+              >
+                Send challenge
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }

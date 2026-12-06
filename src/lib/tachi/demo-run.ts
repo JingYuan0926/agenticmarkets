@@ -34,6 +34,9 @@ const END = 160;
 /** Moments the Step button jumps between, and that viewer actions jump to. */
 const BEATS = [4, 9, 15, 26, 30, 35, 44, 50, 55, 59, 66, 70, 75, 88, 97, 110, 120, 124, 130, 154, END];
 const T = { challenge: 88, approve: 110, finalize: 120 };
+export const DEFAULT_CHALLENGE = 'Before I approve: the report calls the experiment “quantum”. Name the hardware and what part was classical.';
+/** Mock questions stop here and wait for the funder: before the challenge, and before the approval. */
+const MOCK_HOLDS = [86, 108];
 
 const RSA_AGENTS: SwarmAgent[] = [
   { id: 'c7', name: 'Cryptanalyst-7', model: 'Claude Opus 5.5', persona: 'Skeptic', owner: addr('owner-c7') },
@@ -69,6 +72,8 @@ const RSA_REPORT: ReportDoc = {
 
 interface Extra {
   viewerPurchases: Purchase[];
+  /** The funder's own challenge text (mock questions). */
+  challengeText?: string;
 }
 
 function rsaStateAt(q: Question, elapsed: number, base: number, extra: Extra): TachiState {
@@ -131,7 +136,7 @@ function rsaStateAt(q: Question, elapsed: number, base: number, extra: Extra): T
   const challenge = done(T.challenge)
     ? {
         at: at(T.challenge),
-        text: 'Before I approve: the report calls the experiment “quantum”. Name the hardware and what part was classical.',
+        text: extra.challengeText ?? DEFAULT_CHALLENGE,
         tx: h('challenge'),
         response: done(97) ? { at: at(97), agentId: 'pt', text: 'D-Wave annealer for the optimisation step; factor search and preprocessing were classical. Report corrected.', tx: h('response') } : undefined,
       }
@@ -242,8 +247,10 @@ export function useTachiRun(q: Question, wallNow: number | null) {
     if (!playing || !scripted) return;
     const id = setInterval(() => {
       setElapsed((e) => {
-        const next = Math.min(END, e + 0.25 * (q.mock ? MOCK_SPEED : 1));
-        if (next >= END) setPlaying(false);
+        let next = Math.min(END, e + 0.25 * (q.mock ? MOCK_SPEED : 1));
+        const hold = q.mock ? MOCK_HOLDS.find((h) => e < h && next >= h) : undefined;
+        if (hold !== undefined) next = hold;
+        if (next >= END || hold !== undefined) setPlaying(false);
         return next;
       });
     }, 250);
@@ -277,9 +284,22 @@ export function useTachiRun(q: Question, wallNow: number | null) {
 
   /** Viewer actions. In the scripted run they advance the story to that moment. */
   const actions = {
-    approve: () => scripted && jumpTo(T.approve),
-    challenge: () => scripted && jumpTo(T.challenge),
-    finalize: () => scripted && jumpTo(T.finalize),
+    approve: () => {
+      if (!scripted) return;
+      jumpTo(T.approve);
+      if (q.mock) setPlaying(true);
+    },
+    challenge: (text?: string) => {
+      if (!scripted) return;
+      if (text?.trim()) setExtra((x) => ({ ...x, challengeText: text.trim() }));
+      jumpTo(T.challenge);
+      if (q.mock) setPlaying(true);
+    },
+    finalize: () => {
+      if (!scripted) return;
+      jumpTo(T.finalize);
+      if (q.mock) setPlaying(true);
+    },
     recordPurchase: (price: number, address: string) =>
       setExtra((x) => ({
         viewerPurchases: [
