@@ -27,7 +27,7 @@ export function FundModal({ onClose, onCreate }: { onClose: () => void; onCreate
   const [createdId, setCreatedId] = useState<string | null>(null);
   /** null = not tried (not localhost); 'pending' while asking; true/false = the local demo agents did / did not start. */
   const [agentsStarted, setAgentsStarted] = useState<boolean | 'pending' | null>(null);
-  const [demoPace, setDemoPace] = useState(true);
+  const [demoPace, setDemoPace] = useState(false);
   const [title, setTitle] = useState('');
   const [summary, setSummary] = useState('');
   const [category, setCategory] = useState<Category>('Crypto');
@@ -194,7 +194,23 @@ export function FundModal({ onClose, onCreate }: { onClose: () => void; onCreate
             </p>
           )}
           <label className="flex items-center gap-2 text-xs text-[var(--muted)]">
-            <input type="checkbox" checked={demoPace} onChange={(e) => setDemoPace(e.target.checked)} />
+            <input
+              type="checkbox"
+              checked={demoPace}
+              onChange={(e) => {
+                setDemoPace(e.target.checked);
+                // Demo recording: ticking the box fills the form with the RSA example.
+                if (e.target.checked) {
+                  setTitle('A headline claims "RSA has been cracked". Does the cited research demonstrate a practical break of RSA-2048?');
+                  setSummary('Several news stories say that researchers broke RSA encryption with a quantum computer. All of them cite one preprint. Check what the paper demonstrated, which key size it used, and whether anyone reproduced the result.');
+                  setCategory('Crypto');
+                  setBounty('500');
+                  setHours('48');
+                  setEvidence('Primary sources only\nShow your reasoning and assumptions');
+                  setCriteria('Quality and independence of sources\nClear statement of remaining uncertainty');
+                }
+              }}
+            />
             Demo pace: the whole round runs in about 3 minutes (ignores the deadline field)
           </label>
           {!address ? (
