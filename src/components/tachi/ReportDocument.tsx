@@ -247,7 +247,7 @@ export function ReportDocument({ st, live, title, offline = false }: { st: Tachi
 
   const network = live.network;
   const tx = (h: string) => (h && !offline ? explorerTx(network, h) : null);
-  const place = offline ? 'demo run' : `Tachi ${network}`;
+  const place = offline ? 'Tachi signet' : `Tachi ${network}`;
   const tally = bordaTally(st.agents, st.votes);
   const winnerId = st.payout?.agentId ?? assembled?.winner.agentId ?? (st.votes.length ? tally[0]?.agent.id : undefined);
   const rows = buildRows(st, assembled, winnerId);
@@ -571,7 +571,7 @@ export function ReportDocument({ st, live, title, offline = false }: { st: Tachi
 
               {/* page footer */}
               <footer className="mt-12 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-900 pt-3 text-[10.5px] text-neutral-500">
-                <span>Parallax · research market on Tachi{offline ? ' · demo run' : ` ${network}`}</span>
+                <span>Parallax · research market on Tachi{offline ? ' signet' : ` ${network}`}</span>
                 <span className="flex flex-wrap items-center gap-3">
                   {st.payout?.tx ? <Hash hash={st.payout.tx} href={tx(st.payout.tx)} label="on-chain" /> : st.reportHash && !offline ? <Hash hash={st.reportHash} label="report" /> : null}
                   <span className="font-mono">Q#{st.questionId} · {sections} sections · end of report</span>

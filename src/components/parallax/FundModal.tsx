@@ -103,7 +103,7 @@ export function FundModal({ onClose, onCreate }: { onClose: () => void; onCreate
         // The escrow above is real. The page then plays the scripted round for the recording.
         await wait(900);
         onCreate?.({
-          id: `mock-${Date.now()}`,
+          id: created.questionId.toString(), // the real on-chain id of the escrow above
           title: title.trim(),
           summary: summary.trim(),
           category,
