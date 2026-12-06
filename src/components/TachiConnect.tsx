@@ -6,16 +6,48 @@ import { bytesToHex } from 'viem';
 import { useParallax } from '@/components/parallax-app/ParallaxProvider';
 import { parsePusd } from '@/components/parallax-app/format';
 import { explorerAddress } from '@/lib/parallax/config';
+import { accountFromConnectResult, describeResultKeys, parseStoredAccount, type ExtensionAccount } from '@/lib/parallax/extension-account';
 import { parseSecretKey, tachiAddressFromXOnly, xOnlyPublicKey } from '@/lib/parallax/signer';
 import { PUSD_DECIMALS } from '@/lib/parallax/types';
+import { EXTENSION_STORE_URL, getTachiExtension, requireExtensionMethod } from '@/app/playground/_lib/extension';
 
 /** The browser key slot shared by the board, /parallax and /playground. */
 const KEY_SLOT = 'tachi.secretKey';
 const FAUCET_URL = 'https://faucet.tachibtc.com/signet';
+/** The account shared by the Taurus Vault extension (JSON: xOnly, tachiAddress, evmAddress). */
+const EXT_SLOT = 'tachi.extensionAccount';
+const EXT_EVENT = 'tachi-extension-account';
+
+function storeExtensionAccount(account: ExtensionAccount | null) {
+  if (account) window.localStorage.setItem(EXT_SLOT, JSON.stringify(account));
+  else window.localStorage.removeItem(EXT_SLOT);
+  window.dispatchEvent(new Event(EXT_EVENT));
+}
+
+function subscribeExtensionAccount(cb: () => void) {
+  window.addEventListener('storage', cb);
+  window.addEventListener(EXT_EVENT, cb);
+  return () => {
+    window.removeEventListener('storage', cb);
+    window.removeEventListener(EXT_EVENT, cb);
+  };
+}
+
+/** The raw stored string, so the snapshot stays stable between renders. */
+const extensionAccountSnapshot = () => window.localStorage.getItem(EXT_SLOT);
+
+// Extensions inject window.tachi after page scripts may already have run, so poll.
+function subscribeDetection(cb: () => void) {
+  const timer = setInterval(cb, 1500);
+  return () => clearInterval(timer);
+}
+const hasExtension = () => getTachiExtension() !== null;
 
 function storeKey(secretKeyHex: string | null) {
   if (secretKeyHex) window.localStorage.setItem(KEY_SLOT, secretKeyHex);
   else window.localStorage.removeItem(KEY_SLOT);
+  // A browser key replaces any extension account.
+  if (secretKeyHex) storeExtensionAccount(null);
   // Both providers listen for their own same-tab event; the "storage" event only fires in other tabs.
   window.dispatchEvent(new Event('parallax-storage'));
   window.dispatchEvent(new Event('tachi-playground-storage'));
@@ -60,6 +92,9 @@ export function TachiConnect() {
   const box = useRef<HTMLDivElement>(null);
 
   const local = useSyncExternalStore(noop, isLocalhost, () => false);
+  const extensionFound = useSyncExternalStore(subscribeDetection, hasExtension, () => false);
+  const storedAccount = useSyncExternalStore(subscribeExtensionAccount, extensionAccountSnapshot, () => null);
+  const extAccount = useMemo(() => parseStoredAccount(storedAccount), [storedAccount]);
 
   // Close the panel on an outside click.
   useEffect(() => {
@@ -113,6 +148,54 @@ export function TachiConnect() {
   const item = 'w-full rounded-md border border-[var(--border)] px-3 py-2 text-left hover:bg-black/5 disabled:opacity-50';
   const muted = 'text-xs text-[var(--muted,#666)]';
 
+  // ── connected with Taurus Vault (no browser key) ───────────────────────────
+  if (!address && extAccount) {
+    const { evmAddress, tachiAddress: extTachi } = extAccount;
+    const extHref = explorerAddress(network, evmAddress);
+    return (
+      <div className="relative" ref={box}>
+        <button
+          className="rounded-md border border-[var(--border)] px-2 py-1 font-mono text-sm"
+          title={`${evmAddress} on Tachi ${network}, connected with Taurus Vault`}
+          onClick={() => { reset(); setOpen((o) => !o); }}
+        >
+          {short(evmAddress)} <span className="text-xs text-[var(--muted,#666)]">Taurus Vault</span>
+        </button>
+        {open && (
+          <div className={panel}>
+            <div className="flex flex-col gap-2">
+              <div>
+                <div className={muted}>EVM address</div>
+                <div className="flex items-center justify-between gap-2 font-mono text-xs">
+                  <span className="truncate">{evmAddress}</span>
+                  <button className="underline" onClick={() => copy(evmAddress, 'Address')}>Copy</button>
+                </div>
+              </div>
+              <div>
+                <div className={muted}>Tachi address (for sats)</div>
+                <div className="flex items-center justify-between gap-2 font-mono text-xs">
+                  <span className="truncate">{extTachi}</span>
+                  <button className="underline" onClick={() => copy(extTachi, 'Tachi address')}>Copy</button>
+                </div>
+              </div>
+              <p className="rounded-md bg-black/5 p-2 text-xs leading-relaxed">
+                Connected with Taurus Vault. Signing from the extension is coming soon, so this page is read-only for now.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {extHref && (
+                  <a className="btn" href={extHref} target="_blank" rel="noopener noreferrer">Explorer</a>
+                )}
+                <button className="btn" onClick={() => { storeExtensionAccount(null); setOpen(false); }}>Disconnect</button>
+              </div>
+              {note && <p className="text-xs text-green-700">{note}</p>}
+              {error && <p className="text-xs text-red-600">{error}</p>}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   // ── not connected ──────────────────────────────────────────────────────────
   if (!address) {
     return (
@@ -148,6 +231,34 @@ export function TachiConnect() {
                     <b>{busy === 'demo' ? 'Loading…' : 'Use the demo wallet'}</b>
                     <div className={muted}>Localhost only. The team&apos;s funded test wallet.</div>
                   </button>
+                )}
+                {extensionFound ? (
+                  <button
+                    className={item}
+                    disabled={!!busy}
+                    onClick={() =>
+                      run('extension', async () => {
+                        const connect = requireExtensionMethod('connect');
+                        const result: unknown = await connect({ appName: 'Parallax' });
+                        const account = accountFromConnectResult(result);
+                        if (!account) {
+                          throw new Error(
+                            `Taurus Vault connected, but its reply has no Tachi account. Reply keys: ${describeResultKeys(result)}.`,
+                          );
+                        }
+                        storeExtensionAccount(account);
+                        setOpen(false);
+                      })
+                    }
+                  >
+                    <b>{busy === 'extension' ? 'Waiting for Taurus Vault…' : 'Connect Taurus Vault'}</b>
+                    <div className={muted}>The Tachi browser wallet.</div>
+                  </button>
+                ) : (
+                  <a className={`block ${item}`} href={EXTENSION_STORE_URL} target="_blank" rel="noopener noreferrer">
+                    <b>Connect Taurus Vault</b>
+                    <div className={muted}>The Taurus Vault extension is not installed. Click to get it, then reload this page.</div>
+                  </a>
                 )}
                 <p className={muted}>Test network only. The key stays in this browser. Use Back up key to save it.</p>
               </div>
