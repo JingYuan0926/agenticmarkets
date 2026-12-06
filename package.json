@@ -20,7 +20,6 @@
     "parallax:demo": "tsx scripts/parallax/demo.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.17.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@noble/curves": "^2.4.0",
     "@noble/hashes": "^2.4.0",
